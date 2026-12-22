@@ -1,0 +1,58 @@
+# Unit tests for RSBATechModules. Run from the repository root with:
+#   RACK_DIR=~/Projects/Rack-SDK-arm64 make test
+# or from this folder with:
+#   RACK_DIR=~/Projects/Rack-SDK-arm64 make
+# Pass a test name substring to run a subset: make run FILTER=Osc
+
+RACK_DIR ?= ../..
+include $(RACK_DIR)/arch.mk
+
+BUILD := build
+TARGET := $(BUILD)/run_tests
+
+CXXFLAGS += -std=c++11 -g -O0 -Wall -Wextra -Wno-unused-parameter -Wno-vla-extension
+CXXFLAGS += -I$(RACK_DIR)/include -I$(RACK_DIR)/dep/include -I../src
+LDFLAGS += -L$(RACK_DIR) -lRack
+
+ifdef ARCH_MAC
+	CXXFLAGS += -stdlib=libc++
+	# libRack.dylib's install name is bare, so point the binary at the SDK's copy after linking.
+	FIX_RACK_PATH = install_name_tool -change libRack.dylib $(abspath $(RACK_DIR))/libRack.dylib $@
+endif
+ifdef ARCH_LIN
+	LDFLAGS += -Wl,-rpath,$(abspath $(RACK_DIR)) -pthread
+endif
+
+# The plugin sources under test, compiled unchanged. oscpack is only needed by the OSC tests.
+SRC_UNDER_TEST := ../src/OscController.cpp
+ifdef ARCH_WIN
+	SRC_UNDER_TEST += $(wildcard ../src/osc/oscpack/ip/win32/*.cpp)
+	LDFLAGS += -lws2_32 -lwinmm
+else
+	SRC_UNDER_TEST += $(wildcard ../src/osc/oscpack/ip/posix/*.cpp)
+endif
+SRC_UNDER_TEST += $(wildcard ../src/osc/oscpack/ip/*.cpp) $(wildcard ../src/osc/oscpack/osc/*.cpp)
+
+SOURCES := $(wildcard *.cpp) $(SRC_UNDER_TEST)
+OBJECTS := $(patsubst %.cpp,$(BUILD)/%.o,$(subst ../,up/,$(SOURCES)))
+
+.PHONY: all run clean
+all: run
+
+run: $(TARGET)
+	./$(TARGET) $(FILTER)
+
+$(TARGET): $(OBJECTS)
+	$(CXX) $(CXXFLAGS) -o $@ $^ $(LDFLAGS)
+	$(FIX_RACK_PATH)
+
+$(BUILD)/%.o: %.cpp test.hpp
+	@mkdir -p $(@D)
+	$(CXX) $(CXXFLAGS) -c -o $@ $<
+
+$(BUILD)/up/%.o: ../%.cpp
+	@mkdir -p $(@D)
+	$(CXX) $(CXXFLAGS) -c -o $@ $<
+
+clean:
+	rm -rf $(BUILD)

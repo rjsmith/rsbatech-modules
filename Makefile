@@ -32,3 +32,8 @@ DISTRIBUTABLES += $(wildcard presets)
 
 # Include the Rack plugin Makefile framework
 include $(RACK_DIR)/plugin.mk
+
+# Build and run the unit tests in tests/ (not part of the plugin build)
+.PHONY: test
+test:
+	$(MAKE) -C tests RACK_DIR=$(abspath $(RACK_DIR))
