@@ -3,16 +3,30 @@
 # or from this folder with:
 #   RACK_DIR=~/Projects/Rack-SDK-arm64 make
 # Pass a test name substring to run a subset: make run FILTER=Osc
+#
+# make tsan builds everything, plus the stress_*.cpp threading tests, with ThreadSanitizer
+# into build/tsan and runs it. The stress tests reproduce known threading bugs, so expect
+# ThreadSanitizer reports (or a crash) until those are fixed: docs/review/phase1-threading.md.
 
 RACK_DIR ?= ../..
 include $(RACK_DIR)/arch.mk
 
-BUILD := build
+ifdef TSAN
+	BUILD := build/tsan
+	TEST_SOURCES := $(wildcard *.cpp)
+else
+	BUILD := build
+	TEST_SOURCES := $(filter-out stress_%.cpp,$(wildcard *.cpp))
+endif
 TARGET := $(BUILD)/run_tests
 
 CXXFLAGS += -std=c++11 -g -O0 -Wall -Wextra -Wno-unused-parameter -Wno-vla-extension
 CXXFLAGS += -I$(RACK_DIR)/include -I$(RACK_DIR)/dep/include -I../src
 LDFLAGS += -L$(RACK_DIR) -lRack
+ifdef TSAN
+	CXXFLAGS += -fsanitize=thread
+	LDFLAGS += -fsanitize=thread
+endif
 
 ifdef ARCH_MAC
 	CXXFLAGS += -stdlib=libc++
@@ -33,11 +47,14 @@ else
 endif
 SRC_UNDER_TEST += $(wildcard ../src/osc/oscpack/ip/*.cpp) $(wildcard ../src/osc/oscpack/osc/*.cpp)
 
-SOURCES := $(wildcard *.cpp) $(SRC_UNDER_TEST)
+SOURCES := $(TEST_SOURCES) $(SRC_UNDER_TEST)
 OBJECTS := $(patsubst %.cpp,$(BUILD)/%.o,$(subst ../,up/,$(SOURCES)))
 
-.PHONY: all run clean
+.PHONY: all run tsan clean
 all: run
+
+tsan:
+	$(MAKE) TSAN=1 run
 
 run: $(TARGET)
 	./$(TARGET) $(FILTER)
