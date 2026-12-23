@@ -57,7 +57,7 @@ endif
 
 # The plugin sources under test, compiled unchanged. oscpack is only needed by the OSC tests.
 # OrestesOne.cpp and Pylades.cpp are #included by their test files, which need the module types.
-SRC_UNDER_TEST := ../src/OscController.cpp ../src/pluginsettings.cpp
+SRC_UNDER_TEST := ../src/pluginsettings.cpp
 ifdef ARCH_WIN
 	SRC_UNDER_TEST += $(wildcard ../src/osc/oscpack/ip/win32/*.cpp)
 	LDFLAGS += -lws2_32 -lwinmm

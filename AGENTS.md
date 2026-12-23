@@ -19,7 +19,7 @@ mind: when you fix or port something, check whether upstream already solved it t
 
 - `src/plugin.{hpp,cpp}`: plugin entry point. Registers `modelOrestesOne` and `modelPylades`.
 - `src/RSBATechModules.hpp`: shared types (`MemParam`, `MemModule`, `RackParam`, …) and constants such as `FACTORY_LIBRARY_FILENAME`.
-- `src/MapModuleBase.hpp`: shared mapping base class and the mapping context-menu widgets.
+- `src/MapModuleBase.hpp`: the mapping context-menu widgets (from PackOne).
 - `src/ui/`, `src/components/`, `src/components.hpp`: widgets. `src/digital/ScaledMapParam.hpp` is ported from PackOne.
 - `src/osc/oscpack/`: third-party oscpack, patched to build on macOS arm64. Change it only when you must.
 - `res/`: panel SVGs (`dark/`, `bright/` themes), components and fonts. Licensed CC BY-NC-ND 4.0, unlike the GPL code.

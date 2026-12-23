@@ -3,7 +3,6 @@
 #include "RSBATechModules.hpp"
 #include "osc/OscSender.hpp"
 #include "osc/OscReceiver.hpp"
-#include "osc/OscController.hpp"
 
 namespace RSBATechModules {
 namespace Pylades {
