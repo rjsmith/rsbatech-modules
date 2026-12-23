@@ -5,6 +5,9 @@
 - [MAP] Mapped VostokInstruments v2.0.0
 - [MAP] Mapped TeknoLogical v2.0.2
 - [MAP] Mapped Venom Chaos Boxes v2.0.0
+- [MAP] Mapped AmbientModules v2.3.1
+- [MAP] Mapped PositiveSlope v2.1.0
+- [MAP] Mapped Submit v2.8.3
 - [MAP] Updated Venom mappings to v2.14.5
 - [MAP] Updated Venom Oscillations to v2.1.0 (Sofia's Daughter & Spice Factory)
 - [MAP] Updated CV Funk mappings to v2.0.36

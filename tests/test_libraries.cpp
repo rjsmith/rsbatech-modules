@@ -277,8 +277,7 @@ KNOWN_BUG("libraries: every factory library module comes from a per-plugin file"
 	json_decref(factory);
 }
 
-KNOWN_BUG("libraries: per-plugin files are named <Plugin>-vX.Y.Z.json",
-          "L5: 4msCompany-2.0.11.json has no \"v\", and HetrickCV-v.2.5.0.json has \"v.\".") {
+TEST("libraries: per-plugin files are named <Plugin>-vX.Y.Z.json") {
 	std::regex convention("^[A-Za-z0-9][A-Za-z0-9-]*-v[0-9]+(\\.[0-9]+)+\\.json$");
 	for (const std::string& name : libraryFiles())
 		if (isPerPluginFile(name) && !std::regex_match(name, convention))
