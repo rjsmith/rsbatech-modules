@@ -78,8 +78,10 @@ struct MappingModule : Module {
 	ParamHandleIndicator paramHandles[MAX_CHANNELS];
 
 
-	/** Channel ID of the learning session */
-	int learningId;
+	/** Channel ID of the learning session. Set on the UI thread, read by the engine thread. */
+	std::atomic<int> learningId{-1};
+	/** An NRPN the controller moved while a slot was learning, for stepUi() to learn (T3); -1 if none */
+	std::atomic<int> learnNprnRequest{-1};
 	/** Wether multiple slots or just one slot should be learned */
 	bool learnSingleSlot = false;
 	/** Whether the NPRN has been set during the learning session */
@@ -180,6 +182,10 @@ struct MappingModule : Module {
 	/** Takes a value the controller sent to an NRPN control, and learns it if a slot is learning.
 	 *  False if the value is unchanged or the NRPN is out of range. */
 	bool onControllerValue(int nprn, int value);
+	/** Learns an NRPN for the learning slot. UI thread. */
+	void learnNprn(int nprn);
+	/** Unmaps slot id's parameter under the engine's lock, so process() leaves the slot alone (T8) */
+	void unmapSlot(int id);
 
 	void onReset() override;
 

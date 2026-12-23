@@ -110,6 +110,20 @@ struct Cases {
 		CHECK_EQ(m->valuesNprn[5], -1);
 	}
 
+	static void learnsOnTheUiThread(const char* slug) {
+		test::ModuleFixture f(slug);
+		std::unique_ptr<M> m(f.create<M>());
+		CHECK_EQ(m->enableLearn(0), 0);
+		CHECK(T::receive(m.get(), 5, 100));
+		// The engine thread only records the request
+		CHECK_EQ(m->nprns[0].getNprn(), -1);
+		CHECK_EQ((int)m->learnNprnRequest, 5);
+		m->stepUi();
+		CHECK_EQ(m->nprns[0].getNprn(), 5);
+		CHECK_EQ((int)m->learnNprnRequest, -1);
+		CHECK(m->paramHandles[0].text.find(m->controlName(5)) != std::string::npos);
+	}
+
 	static void fullScaleIs14Bit(const char* slug) {
 		test::ModuleFixture f(slug);
 		std::unique_ptr<M> m(f.create<M>());
@@ -145,6 +159,8 @@ void registerParityTests(const std::string& n, const char* slug, const char* ful
 	reg("saves the shared patch keys plus its transport's own", nullptr, &Cases<M, T>::savesSharedKeys);
 	reg("controller values are received the same way", nullptr, &Cases<M, T>::receivesValuesTheSameWay);
 	reg("after sending a value, the controller's last value is forgotten", nullptr, &Cases<M, T>::forgetsControllerValueAfterSending);
+	// T3 (phase 1): learning changed the slot's strings on the engine thread, while autosave read them.
+	reg("a controller value is learned on the UI thread", nullptr, &Cases<M, T>::learnsOnTheUiThread);
 	reg("a mapped parameter's full scale is 14-bit (16383)", fullScaleBug, &Cases<M, T>::fullScaleIs14Bit);
 	reg("Initialize resets scroll-to-module", scrollBug, &Cases<M, T>::initializeResetsScrollToModule);
 	reg("a new module's saved state doesn't depend on leftover memory", uninitBug, &Cases<M, T>::newModuleStateIsInitialised);

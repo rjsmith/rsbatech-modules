@@ -24,21 +24,35 @@ MappingModule::~MappingModule() {
 	}
 }
 
+void MappingModule::learnNprn(int nprn) {
+	int id = learningId;
+	if (id < 0 || learnedNprnLast == nprn)
+		return;
+	nprns[id].setNprn(nprn);
+	nprns[id].nprnMode = NPRNMODE::DIRECT;
+	nprns[id].set14bit(true);
+	learnedNprn = true;
+	learnedNprnLast = nprn;
+	commitLearn();
+	updateMapLen();
+	refreshParamHandleText(id);
+}
+
+void MappingModule::unmapSlot(int id) {
+	if (paramHandles[id].moduleId >= 0) {
+		// Takes the engine's exclusive lock: when it returns, process() sees the slot as unmapped
+		APP->engine->updateParamHandle(&paramHandles[id], -1, 0, true);
+	}
+}
+
 bool MappingModule::onControllerValue(int nprn, int value) {
 	// Guard to limit max recognised NPRN Parameter Id
 	if (nprn < 0 || nprn > MAX_NPRN_ID) {
 		return false;
 	}
-	// Learn
-	if (learningId >= 0 && learnedNprnLast != nprn && valuesNprn[nprn] != value) {
-		nprns[learningId].setNprn(nprn);
-		nprns[learningId].nprnMode = NPRNMODE::DIRECT;
-		nprns[learningId].set14bit(true);
-		learnedNprn = true;
-		learnedNprnLast = nprn;
-		commitLearn();
-		updateMapLen();
-		refreshParamHandleText(learningId);
+	// Learn: stepUi() does it on the UI thread, because it changes the slot's text (T3)
+	if (learningId >= 0 && valuesNprn[nprn] != value) {
+		learnNprnRequest = nprn;
 	}
 	bool received = valuesNprn[nprn] != value;
 	valuesNprn[nprn] = value;
@@ -378,6 +392,11 @@ void MappingModule::sendMappedModulesList() {
 }
 
 void MappingModule::stepUi() {
+	// The controller moved a control while a slot was learning
+	int nprn = learnNprnRequest.exchange(-1);
+	if (nprn >= 0) {
+		learnNprn(nprn);
+	}
 	// The controller asked for the list of mapped modules
 	if (takeCommand(CMD_LIST_MODULES)) {
 		sendMappedModulesList();
@@ -404,14 +423,19 @@ void MappingModule::endChangeE1Module() {
 
 void MappingModule::clearMap(int id, bool midiOnly) {
 	learningId = -1;
+	// Reset the slot only while process() can't use it (T8); with midiOnly, map the parameter again after
+	int64_t moduleId = paramHandles[id].moduleId;
+	int paramId = paramHandles[id].paramId;
+	unmapSlot(id);
 	nprns[id].reset();
 	midiOptions[id] = 0;
 	rackParam[id].reset();
 	if (!midiOnly) {
 		textLabel[id] = "";
-		APP->engine->updateParamHandle(&paramHandles[id], -1, 0, true);
 		updateMapLen();
 		refreshParamHandleText(id);
+	} else if (moduleId >= 0) {
+		APP->engine->updateParamHandle(&paramHandles[id], moduleId, paramId, true);
 	}
 }
 
@@ -533,20 +557,26 @@ void MappingModule::disableLearn(int id) {
 }
 
 void MappingModule::learnParam(int id, int64_t moduleId, int paramId, bool resetMidiSettings) {
-	APP->engine->updateParamHandle(&paramHandles[id], moduleId, paramId, true);
+	// Reset the slot only while process() can't use it (T8)
+	unmapSlot(id);
 	rackParam[id].reset(resetMidiSettings);
+	APP->engine->updateParamHandle(&paramHandles[id], moduleId, paramId, true);
 	learnedParam = true;
 	commitLearn();
 	updateMapLen();
 }
 
 void MappingModule::learnParamAutomap(int id, int64_t moduleId, int paramId) {
-	APP->engine->updateParamHandle(&paramHandles[id], moduleId, paramId, true);
+	// Reset the slot only while process() can't use it (T8)
+	unmapSlot(id);
 	rackParam[id].reset(true);
+	if (id <= MAX_NPRN_ID) {
+		nprns[id].setNprn(id);
+	}
+	APP->engine->updateParamHandle(&paramHandles[id], moduleId, paramId, true);
 	learnedParam = true;
 	if (id <= MAX_NPRN_ID) {
 		learnedNprn = true;
-		nprns[id].setNprn(id);
 	}
 	commitLearn();
 	updateMapLen();
