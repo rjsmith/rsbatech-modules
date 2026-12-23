@@ -28,7 +28,7 @@ as agreement for the findings in it.
   code. Fixing them before would mean writing each fix twice and then merging.
 - **Threading comes late.** Those fixes need the shared base, and they are checked by the ThreadSanitizer
   stress tests, not by hand.
-- **Manual testing happens only before each release**, with one checklist used both times. Everything
+- **Manual testing happens once, before the release.** Everything
   else is checked by `make test`, `make -C tests asan`, `leaks` and `tsan`, the CI builds, and the E1's
   own tests.
 
@@ -49,7 +49,8 @@ Decided by the maintainer on 2026-12-23:
 | The host-name length limit | U2 | **Raise it to 253** (the longest DNS name) |
 | The `authorEmail` spelling | manifest | **Change it to `rsbatechnology`** |
 
-Keeping the SysEx id means the second release is **2.1.11**, and the E1 preset changes in stage 9 are a
+On 2026-12-23 the maintainer also decided to release all stages together as **2.1.10**, with no separate
+release after stage 3. Keeping the SysEx id means 2.1.10 needs no protocol change, and the E1 preset changes in stage 9 are a
 patch revision with no new `E1_PRESET_VERSION`.
 
 ### Stage 1: 2.1.10 data and documentation
@@ -90,10 +91,10 @@ the test names the harness keeps (100 blocks, 5.6 KB, down from 26.8 MB). Our so
 warnings. Under `leaks`, `runsWithoutCrash()` now reports no crash without running its check, because the
 crash checks are regression tests now; they still run in `make test` and `asan`.
 
-### Stage 3: CI, then release 2.1.10
+### Stage 3: CI
 
 - C1, C2: update and pin the workflow actions. The next push's CI builds must pass on all four platforms.
-- **Manual session 1** (below), then tag `v2.1.10`.
+- No manual session and no tag: everything is released together at stage 10.
 
 ### Stage 4: Refactoring steps 1-2: shared constants and `MappingLibrary`
 
@@ -153,9 +154,9 @@ These can be prepared in parallel with stages 4-8 and pushed together with stage
 **Check:** each push from the Electra One desktop app runs `main-tests.lua` on the controller. That needs
 the E1 connected, but no manual steps.
 
-### Stage 10: Release 2.1.11
+### Stage 10: Release 2.1.10
 
-- **Manual session 2** (below), then tag.
+- **The manual session** (below), then tag `v2.1.10`.
 
 ### Afterwards
 
@@ -165,7 +166,7 @@ The planned phase from phase 8: an automap that learns from the factory library.
 
 These are the only manual tests. Everything else is automated.
 
-### Session 1 (2.1.10, about 20 minutes)
+### The session (before the 2.1.10 tag, about 30 minutes)
 
 1. With a fresh Rack user folder, add Orestes-One and check that the factory library loads.
 2. Map a module from the E1, and check that values move both ways.
@@ -174,9 +175,7 @@ These are the only manual tests. Everything else is automated.
 5. Save a mapping, restart Rack, and check that it is still there.
 6. Select two of the remapped L1 modules, and check that each parameter has its own control.
 
-### Session 2 (final release)
-
-Session 1 again, plus:
+Also:
 
 - On a fresh E1 slot, the preset's settings start **on** (E2).
 - Page 4, knob 9 on the E1 follows Rack (E3).
@@ -185,5 +184,5 @@ Session 1 again, plus:
   listen).
 - A look at the grouped library menus.
 
-Windows and Linux get CI builds only. If they should be run for real, one user smoke test of session 1
+Windows and Linux get CI builds only. If they should be run for real, one user smoke test of steps 1-6
 on Windows covers it.
