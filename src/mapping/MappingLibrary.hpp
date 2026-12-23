@@ -1,6 +1,7 @@
 #pragma once
 #include "../RSBATechModules.hpp"
 #include <map>
+#include <memory>
 #include <string>
 #include <utility>
 
@@ -16,9 +17,18 @@ static const std::string LIBRARY_PLUGIN_SLUG = "RSBATechModules";
  * A mapping library: one MemModule per mapped module, and its file format
  * ({"plugin": "RSBATechModules", "data": {"midiMap": [ {"ps", "ms", "am", "pn", "mn", "pm", "pl"}, ... ]}}).
  * Used by both Orestes-One and Pylades.
+ *
+ * Modules that use the same file share one MappingLibrary (P5), so a change saved by one module is not lost
+ * when another saves. The libraries are only used on the UI thread.
  */
 struct MappingLibrary {
 	std::map<MappingKey, MemModule> entries;
+
+	/** The library for the file at path, shared by every module that uses that file. Read from the file when no
+	 *  module has it yet; nullptr if it can't be read. */
+	static std::shared_ptr<MappingLibrary> open(const std::string& path);
+	/** Makes library the one that open(path) returns from now on, for a library saved to a new file. */
+	static void share(const std::string& path, const std::shared_ptr<MappingLibrary>& library);
 
 	/** The entry for this module, or nullptr. */
 	const MemModule* find(const std::string& pluginSlug, const std::string& moduleSlug) const;

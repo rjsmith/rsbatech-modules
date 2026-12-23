@@ -305,12 +305,33 @@ struct Cases {
 		b->midiMapJSONToMidiMap(fromB);
 		b->expMemSaveLibrary();
 
-		std::unique_ptr<M> c(fx.create<M>());
-		c->readMappingLibraryFile(lib);
-		CHECK(hasModule(c.get(), "Test", "FromB"));
-		CHECK(hasModule(c.get(), "Test", "FromA"));
+		// The file has both. (A third module would get the same shared library, so read the file itself.)
+		std::string saved = fx.readFile(lib);
+		CHECK(saved.find("\"FromA\"") != std::string::npos);
+		CHECK(saved.find("\"FromB\"") != std::string::npos);
 		json_decref(fromA);
 		json_decref(fromB);
+		json_decref(patchJ);
+	}
+
+	// P5: with a shared library, Initialize and removing a module must not clear it for the other modules.
+	static void initializeAndRemoveKeepSharedLibrary(const char* slug) {
+		test::ModuleFixture fx(slug);
+		std::string lib = join(fx.userDir, "lib.json");
+		fx.writeFile(lib, libraryText());
+		json_t* patchJ = parse(patchText(lib, ""));
+		std::unique_ptr<M> a(fx.create<M>());
+		std::unique_ptr<M> b(fx.create<M>());
+		std::unique_ptr<M> c(fx.create<M>());
+		a->dataFromJson(patchJ);
+		b->dataFromJson(patchJ);
+		c->dataFromJson(patchJ);
+		a->loadLibraryIfNeeded();
+		b->loadLibraryIfNeeded();
+		c->loadLibraryIfNeeded();
+		a->onReset(); // Initialize
+		b.reset(); // removed from the rack
+		CHECK_EQ(c->library->entries.size(), (size_t)2);
 		json_decref(patchJ);
 	}
 
@@ -363,6 +384,8 @@ void registerPersistenceTests(const std::string& n, const char* slug) {
 	reg("library file survives save and load", nullptr, &Cases<M>::roundTripLibrary);
 	reg("factory library loads and is copied to the user's default library", nullptr, &Cases<M>::factoryLibrary);
 	reg("saving a library into a missing folder fails cleanly", nullptr, &Cases<M>::saveToMissingFolder);
+	reg("Initialize or removing a module leaves a shared library to the others", nullptr,
+	    &Cases<M>::initializeAndRemoveKeepSharedLibrary);
 	reg("loading a patch leaves reading the library to the UI thread", nullptr, &Cases<M>::patchLoadLeavesLibraryForUiThread);
 	reg("a default library with a syntax error is not overwritten", nullptr, &Cases<M>::brokenDefaultLibraryNotOverwritten);
 
@@ -397,8 +420,9 @@ void registerPersistenceTests(const std::string& n, const char* slug) {
 	reg("undo restores a deleted module mapping", "P4: undo entries hold only the library's file name, and the "
 	    "change has already been saved to that file, so undo re-reads the changed library.",
 	    &Cases<M>::undoRestoresLibraryChange);
-	reg("two modules sharing a library keep each other's changes", "P5: each module keeps its own copy of the "
-	    "library and rewrites the whole file on save, so the last module to save wins.",
+	// Regression test. The bug it caught (P5): each module kept its own copy of the library and rewrote the whole
+	// file on save, so the last module to save won.
+	reg("two modules sharing a library keep each other's changes", nullptr,
 	    &Cases<M>::twoInstancesShareLibrary);
 }
 

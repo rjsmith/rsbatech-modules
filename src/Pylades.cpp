@@ -457,7 +457,6 @@ private:
 		for (int id = 0; id < MAX_CHANNELS; id++) {
 			APP->engine->removeParamHandle(&paramHandles[id]);
 		}
-		resetMap();
 	}
 
 	void onReset() override {
@@ -507,7 +506,8 @@ private:
 		midiMapLibraryFilename.clear();
 		libraryNeedsLoading = true;
 		autosaveMappingLibrary = true;
-		resetMap();
+		// Let go of the library rather than clear it: other modules may share it (P5)
+		library = std::make_shared<MappingLibrary>();
 		rackMapping.reset();
 	}
 
@@ -1817,31 +1817,50 @@ private:
 		if (loadFactoryLibrary()) {
 			system::createDirectories(userPresetPath); // NB: no-op if model preset folder already exists
 			INFO("Factory library loaded, saving it as the default library %s", defaultPath.c_str());
-			if (saveMappingLibraryFile(defaultPath)) midiMapLibraryFilename = defaultPath;
+			if (saveMappingLibraryFile(defaultPath)) {
+				MappingLibrary::share(defaultPath, library);
+				midiMapLibraryFilename = defaultPath;
+			}
 		}
 	}
 
-	/** Loads the factory library, which ships in the plugin's presets folder. Empties the library if it can't. */
+	/** Uses a new library loaded from the factory library, which ships in the plugin's presets folder. The
+	 *  library is empty if that can't be read. */
 	bool loadFactoryLibrary() {
 		std::string factoryLibraryFilename = asset::plugin(this->model->plugin, system::join("presets", FACTORY_LIBRARY_FILENAME));
+		library = std::make_shared<MappingLibrary>();
 		if (library->readFile(factoryLibraryFilename)) {
 			INFO("Loaded factory library file %s", factoryLibraryFilename.c_str());
 			return true;
 		}
 		WARN("Could not load factory library file %s", factoryLibraryFilename.c_str());
-		resetMap();
 		return false;
 	}
 
+	/** Uses the library in filename, shared with other modules that use it (P5). False, and the current library
+	 *  kept, if it can't be read. */
 	bool readMappingLibraryFile(std::string filename) {
-		return library->readFile(filename);
+		std::shared_ptr<MappingLibrary> l = MappingLibrary::open(filename);
+		if (!l) return false;
+		library = l;
+		return true;
 	}
 
-	/**
-	 * Replaces the library's entries from a mapping library file's JSON
-	 */
-	bool loadMidiMapFromLibrary(json_t* libraryJ) {
-		return library->fromJson(libraryJ);
+	/** Saves a copy of the library to a new file and uses that from now on. Modules that share the old file
+	 *  keep it. */
+	void saveLibraryAs(std::string path) {
+		library = std::make_shared<MappingLibrary>(*library);
+		MappingLibrary::share(path, library);
+		midiMapLibraryFilename = path;
+		expMemSaveLibrary(true);
+	}
+
+	/** Starts a new, empty library in a new file. */
+	void createEmptyLibrary(std::string path) {
+		library = std::make_shared<MappingLibrary>();
+		MappingLibrary::share(path, library);
+		midiMapLibraryFilename = path;
+		expMemSaveLibrary(true);
 	}
 
 	/** Adds or replaces one library entry from its JSON */

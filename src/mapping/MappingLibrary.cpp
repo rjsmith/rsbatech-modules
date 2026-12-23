@@ -3,6 +3,28 @@
 
 namespace RSBATechModules {
 
+// The library of each file in use, by path. A library is freed with the last module that holds it.
+static std::map<std::string, std::weak_ptr<MappingLibrary>>& openLibraries() {
+	static std::map<std::string, std::weak_ptr<MappingLibrary>> libraries;
+	return libraries;
+}
+
+std::shared_ptr<MappingLibrary> MappingLibrary::open(const std::string& path) {
+	std::shared_ptr<MappingLibrary> library = openLibraries()[path].lock();
+	if (library) return library;
+	library = std::make_shared<MappingLibrary>();
+	if (!library->readFile(path)) {
+		openLibraries().erase(path);
+		return nullptr;
+	}
+	openLibraries()[path] = library;
+	return library;
+}
+
+void MappingLibrary::share(const std::string& path, const std::shared_ptr<MappingLibrary>& library) {
+	openLibraries()[path] = library;
+}
+
 const MemModule* MappingLibrary::find(const std::string& pluginSlug, const std::string& moduleSlug) const {
 	auto it = entries.find(MappingKey(pluginSlug, moduleSlug));
 	return it == entries.end() ? nullptr : &it->second;

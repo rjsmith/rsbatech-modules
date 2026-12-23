@@ -560,9 +560,7 @@ struct PyladesWidget : ThemedModuleWidget<PyladesModule>, ParamWidgetContextExte
 			free(path);
 		});
 
-		// Update library filename
-		module->midiMapLibraryFilename = path;
-		module->expMemSaveLibrary(true);
+		module->saveLibraryAs(path);
 	}
 
 	void expMemCreateNewEmptyLibrary() {
@@ -588,10 +586,7 @@ struct PyladesWidget : ThemedModuleWidget<PyladesModule>, ParamWidgetContextExte
 			free(path);
 		});
 
-		// Update library filename
-		module->midiMapLibraryFilename = path;
-		module->expMemPluginDeleteAll();
-		module->expMemSaveLibrary(true);
+		module->createEmptyLibrary(path);
 	}
 
 	void loadMidiMapLibrary_dialog() {
@@ -636,8 +631,10 @@ struct PyladesWidget : ThemedModuleWidget<PyladesModule>, ParamWidgetContextExte
 		});
 
 		json_t* currentStateJ = toJson();
-		if (!module->loadMidiMapFromLibrary(libraryJ))
+		if (!module->readMappingLibraryFile(filename)) {
+			json_decref(currentStateJ);
 			return;
+		}
 
 		// Update library filename
 		module->midiMapLibraryFilename = filename;

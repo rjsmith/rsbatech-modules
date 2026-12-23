@@ -496,9 +496,7 @@ struct OrestesOneWidget : ThemedModuleWidget<OrestesOneModule>, ParamWidgetConte
 			free(path);
 		});
 
-		// Update library filename
-		module->midiMapLibraryFilename = path;
-		module->expMemSaveLibrary(true);
+		module->saveLibraryAs(path);
 	}
 
 	void expMemCreateNewEmptyLibrary() {
@@ -524,10 +522,7 @@ struct OrestesOneWidget : ThemedModuleWidget<OrestesOneModule>, ParamWidgetConte
 			free(path);
 		});
 
-		// Update library filename
-		module->midiMapLibraryFilename = path;
-		module->expMemPluginDeleteAll();
-		module->expMemSaveLibrary(true);
+		module->createEmptyLibrary(path);
 	}
 
 	void loadMidiMapLibrary_dialog() {
@@ -572,8 +567,10 @@ struct OrestesOneWidget : ThemedModuleWidget<OrestesOneModule>, ParamWidgetConte
 		});
 
 		json_t* currentStateJ = toJson();
-		if (!module->loadMidiMapFromLibrary(libraryJ))
+		if (!module->readMappingLibraryFile(filename)) {
+			json_decref(currentStateJ);
 			return;
+		}
 
 		// Update library filename
 		module->midiMapLibraryFilename = filename;
