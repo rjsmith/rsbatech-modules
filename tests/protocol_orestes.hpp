@@ -121,6 +121,34 @@ TEST("Orestes-One protocol: NRPN as a CC 99/98/6/38/101/100 sequence sets the re
 	CHECK_EQ(x.m->valuesNprn[133], 8193);
 }
 
+// Regression test. The bug it caught: R8 (phase 3): a CC sequence without CC 98, 6 or 38 committed the
+// previous sequence's bytes for the missing parts.
+TEST("Orestes-One protocol: an incomplete CC NRPN sequence is dropped") {
+	Fixture x;
+	for (auto msg : {cc(99, 1), cc(98, 5), cc(6, 64), cc(38, 1), cc(100, 127)})
+		x.m->midiProcessMessage(msg);
+	CHECK_EQ(x.m->valuesNprn[133], 8193);
+	bool changed = false;
+	for (auto msg : {cc(99, 1), cc(98, 6), cc(6, 2), cc(100, 127)}) // no CC 38
+		changed = x.m->midiProcessMessage(msg) || changed;
+	CHECK(!changed);
+	CHECK_EQ(x.m->valuesNprn[134], -1);
+	// The next complete sequence is still received
+	for (auto msg : {cc(99, 1), cc(98, 6), cc(6, 2), cc(38, 3), cc(100, 127)})
+		changed = x.m->midiProcessMessage(msg);
+	CHECK(changed);
+	CHECK_EQ(x.m->valuesNprn[134], 259);
+}
+
+// Regression test. The bug it caught: R8 (phase 3): every system message (status 0xF), not only SysEx,
+// went to the SysEx parser.
+TEST("Orestes-One protocol: only SysEx goes to the SysEx parser") {
+	Fixture x;
+	CHECK(!x.m->midiProcessMessage(bytes({0xF2, 0x00, 0x7F, 0x7F, 0x00, 0x01, 0x05, 0x40, 0x00, 0xF7})));
+	CHECK_EQ(x.m->valuesNprn[133], -1);
+	CHECK(!x.m->midiProcessMessage(bytes({0xF8})));
+}
+
 TEST("Orestes-One protocol: NRPN above 299 is ignored") {
 	Fixture x;
 	CHECK(!x.m->midiProcessMessage(sysex({0x00, 0x02, 0x2C, 0x7F, 0x7F}))); // 300

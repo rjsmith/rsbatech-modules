@@ -327,6 +327,7 @@ struct OrestesOneModule : Module {
     bool isPendingNPRN = true; // TRUE if processing a NPRN sequence, start CC 99, end CC 100
     int lastNPRNcc; // Tracks last received NPRN message
     std::array<uint8_t, 4> nprnMsg{}; // Stores raw received nprn CC values (ignoring the NULL CC commands)
+    uint8_t nprnParts = 0; // Which of CC 98, 6 and 38 the pending NPRN sequence has had (bits 0, 1, 2)
 
 	/** Channel ID of the learning session */
 	int learningId;
@@ -738,8 +739,9 @@ struct OrestesOneModule : Module {
 				    return midiCc(msg);
 				}
 			}
-			// sysex
+			// sysex (status 0xF0 only, not the other system messages)
 			case 0xf: {
+			  if (msg.bytes[0] != 0xF0) return false;
 			  return parseE1SysEx(msg);
 			}
 			default: {
@@ -1016,21 +1018,20 @@ struct OrestesOneModule : Module {
         uint8_t value = msg.getValue();
         switch (cc) {
             case 99:
-                if (isPendingNPRN) {
-                    // Still processing a previous NPRN 6-message sequence, so reset and start again
-                    std::fill_n(nprnMsg.begin(), 4, 0);
-                }
+                // Start of a NPRN sequence: forget any earlier one, finished or not
+                std::fill_n(nprnMsg.begin(), 4, 0);
+                nprnParts = 0;
                 nprnMsg[0] = value;
                 isPendingNPRN = true;
                 break;
             case 98:
-                if (isPendingNPRN) nprnMsg[1] = value;
+                if (isPendingNPRN) { nprnMsg[1] = value; nprnParts |= 1; }
                 break;
             case 6:
-                if (isPendingNPRN) nprnMsg[2] = value;
+                if (isPendingNPRN) { nprnMsg[2] = value; nprnParts |= 2; }
                 break;
             case 38:
-                if (isPendingNPRN) nprnMsg[3] = value;
+                if (isPendingNPRN) { nprnMsg[3] = value; nprnParts |= 4; }
                 break;
             case 101:
                 // Ignore
@@ -1040,6 +1041,11 @@ struct OrestesOneModule : Module {
                     int nprn = (nprnMsg[0] << 7) + nprnMsg[1];
                     int value = (nprnMsg[2] << 7) + nprnMsg[3];
                     isPendingNPRN = false;
+
+                    // A sequence without CC 98, 6 or 38 is incomplete: drop it
+                    if (nprnParts != 7) {
+                    	return false;
+                    }
 
                     // Guard to limit max recognised NPRN Parameter Id
                     if (nprn > MAX_NPRN_ID) {
