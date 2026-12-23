@@ -166,6 +166,7 @@ struct Cases {
 			json_error_t error;
 			json_t* patchJ = json_loads(patch.c_str(), 0, &error);
 			m->dataFromJson(patchJ);
+			m->loadLibraryIfNeeded();
 			json_decref(patchJ);
 			json_t* savedJ = m->dataToJson();
 			json_decref(savedJ);

@@ -413,6 +413,9 @@ private:
 
 	/** [Stored to JSON] */
 	std::string midiMapLibraryFilename;
+	/** Set when the library has to be (re)loaded from midiMapLibraryFilename: loadLibraryIfNeeded() does it
+	 *  on the UI thread. */
+	bool libraryNeedsLoading = true;
 	/** [Stored to JSON] */
 	bool autosaveMappingLibrary = true;
 
@@ -502,6 +505,7 @@ private:
 		oscProcessResetParameter = false;
 		oscVersionPoll = false;
 		midiMapLibraryFilename.clear();
+		libraryNeedsLoading = true;
 		autosaveMappingLibrary = true;
 		resetMap();
 		rackMapping.reset();
@@ -1770,73 +1774,62 @@ private:
 		json_t* autosaveMappingLibraryJ = json_object_get(rootJ, "autosaveMidiMapLibrary");
 		if (autosaveMappingLibraryJ) autosaveMappingLibrary = json_boolean_value(autosaveMappingLibraryJ);
 
-		// Try to read and load the  module midimap library from the saved file location from the saved JSON
-		bool midiMapLoaded = false;
+		// Only note the library file here. dataFromJson() can run while Rack holds the engine lock (undo, module
+		// presets), so the library is read later, on the UI thread, by loadLibraryIfNeeded() (P8).
 		json_t* midiMapLibraryFilenameJ = json_object_get(rootJ, "midiMapLibraryFilename");
-		if (midiMapLibraryFilenameJ) {
-
-			midiMapLibraryFilename = jsonString(midiMapLibraryFilenameJ);
-
-			// Load library data from file into json
-			if (!midiMapLibraryFilename.empty()) {
-				if (readMappingLibraryFile(midiMapLibraryFilename)) midiMapLoaded = true;
-			} else {
-				midiMapLoaded = loadDefaultMappingLibraryFromPresetFolder();
-			}
-		} else {
-			WARN("No midimap library filename set");
-		}
-
-		// No loaded midimap library file either from Pylades state or loaded preset
-		// So try and load default factory mapping library
-		if (!midiMapLoaded) {
-			createMappingLibraryFromFactory();
-		}
-			
+		if (midiMapLibraryFilenameJ) midiMapLibraryFilename = jsonString(midiMapLibraryFilenameJ);
+		libraryNeedsLoading = true;
 	}
 
-	bool loadDefaultMappingLibraryFromPresetFolder() {
-		// If there is a default library file in the user presets, load that anyway
+	/** Loads the mapping library, if dataFromJson() or onReset() asked for it. Called from the widget's step(). */
+	void loadLibraryIfNeeded() {
+		if (!libraryNeedsLoading) return;
+		libraryNeedsLoading = false;
+		loadMappingLibrary(midiMapLibraryFilename);
+	}
+
+	/**
+	 * Loads the mapping library at path. If it can't be read, uses the user's default library, and if there is
+	 * none yet, creates it from the factory library. A file that failed to load is never saved over (P3): if the
+	 * default library itself can't be read, the factory library is used without a file, so changes aren't saved.
+	 */
+	void loadMappingLibrary(std::string path) {
 		std::string userPresetPath = this->model->getUserPresetDirectory();
-		midiMapLibraryFilename = system::join(userPresetPath, DEFAULT_LIBRARY_FILENAME);
-
-		if (system::exists(midiMapLibraryFilename)) {
-			return readMappingLibraryFile(midiMapLibraryFilename);
+		std::string defaultPath = system::join(userPresetPath, DEFAULT_LIBRARY_FILENAME);
+		if (!path.empty() && path != defaultPath) {
+			if (readMappingLibraryFile(path)) {
+				midiMapLibraryFilename = path;
+				return;
+			}
+			WARN("Mapping library %s could not be read, using the default library instead", path.c_str());
 		}
-		return false;	
-
+		midiMapLibraryFilename.clear();
+		if (system::exists(defaultPath)) {
+			if (readMappingLibraryFile(defaultPath)) {
+				midiMapLibraryFilename = defaultPath;
+				return;
+			}
+			WARN("Default mapping library %s could not be read. Using the factory library; changes are not saved until another library is chosen", defaultPath.c_str());
+			loadFactoryLibrary();
+			return;
+		}
+		// No default library yet: create it from the factory library
+		if (loadFactoryLibrary()) {
+			system::createDirectories(userPresetPath); // NB: no-op if model preset folder already exists
+			INFO("Factory library loaded, saving it as the default library %s", defaultPath.c_str());
+			if (saveMappingLibraryFile(defaultPath)) midiMapLibraryFilename = defaultPath;
+		}
 	}
 
-	void createMappingLibraryFromFactory() {
-
-		if (loadMidiMapFromFactoryLibraryFile()) {
-			// factory library loaded OK, now save copy of factory midimap to user preset folder if there is not already one in there
-
-			std::string userPresetPath = this->model->getUserPresetDirectory();
-			std::string defaultMidiMapLibraryFilename = system::join(userPresetPath, DEFAULT_LIBRARY_FILENAME);
-			INFO("Factory library loaded, saving to preset library %s", defaultMidiMapLibraryFilename.c_str() );
-			if (!system::exists(midiMapLibraryFilename)) {
-				system::createDirectories(userPresetPath); // NB: no-op if model preset folder already exists
-				midiMapLibraryFilename = defaultMidiMapLibraryFilename;
-				saveMappingLibraryFile(defaultMidiMapLibraryFilename);
-			} 
-		}
-	}
-
-	bool loadMidiMapFromFactoryLibraryFile() {
-		// Load factory default library
-		// It is stored in the RSBATechModules plugin presets folder
+	/** Loads the factory library, which ships in the plugin's presets folder. Empties the library if it can't. */
+	bool loadFactoryLibrary() {
 		std::string factoryLibraryFilename = asset::plugin(this->model->plugin, system::join("presets", FACTORY_LIBRARY_FILENAME));
-
-		if (!system::exists(factoryLibraryFilename)) {
-			WARN("Factory library file %s does not exist, skipping", factoryLibraryFilename.c_str());
-			return false;
-		}
-		
 		if (library->readFile(factoryLibraryFilename)) {
 			INFO("Loaded factory library file %s", factoryLibraryFilename.c_str());
 			return true;
 		}
+		WARN("Could not load factory library file %s", factoryLibraryFilename.c_str());
+		resetMap();
 		return false;
 	}
 

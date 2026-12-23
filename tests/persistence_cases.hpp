@@ -7,6 +7,7 @@
 #include "test.hpp"
 #include "module_fixture.hpp"
 
+#include <chrono>
 #include <memory>
 
 namespace persistence {
@@ -79,6 +80,7 @@ struct Cases {
 
 		std::unique_ptr<M> a(fx.create<M>());
 		a->dataFromJson(patchJ);
+		a->loadLibraryIfNeeded(); // what the widget's step() does next
 		CHECK_EQ(a->nprns[0].getNprn(), 5);
 		CHECK_EQ(a->textLabel[0], std::string("Cutoff"));
 		CHECK_EQ(a->pageLabels[0], std::string("Filter"));
@@ -144,7 +146,7 @@ struct Cases {
 		json_decref(factoryJ);
 
 		std::unique_ptr<M> a(fx.create<M>());
-		a->createMappingLibraryFromFactory();
+		a->loadLibraryIfNeeded(); // a new module, with no library of its own and no default library yet
 		CHECK(expected > 0);
 		CHECK_EQ(a->library->entries.size(), expected);
 		CHECK_EQ(a->midiMapLibraryFilename, fx.defaultLibraryPath());
@@ -235,7 +237,13 @@ struct Cases {
 
 		std::unique_ptr<M> a(fx.create<M>());
 		a->dataFromJson(patchJ);
+		a->loadLibraryIfNeeded();
 		CHECK(fx.readFile(fx.defaultLibraryPath()) == userLibrary); // CHECK, not CHECK_EQ: the file is large
+		CHECK(hasModule(a.get(), "Test", "Mine")); // the default library is the one in use
+		a->expMemSaveLibrary(); // what the next mapping save, delete or import does
+		json_t* savedJ = parse(fx.readFile(fx.defaultLibraryPath()));
+		CHECK_EQ(json_array_size(json_object_get(json_object_get(savedJ, "data"), "midiMap")), (size_t)1); // still only "Mine"
+		json_decref(savedJ);
 		json_decref(patchJ);
 	}
 
@@ -248,6 +256,7 @@ struct Cases {
 
 		std::unique_ptr<M> a(fx.create<M>());
 		a->dataFromJson(patchJ);
+		a->loadLibraryIfNeeded();
 		a->expMemSaveLibrary(); // what the next mapping save, delete or import does
 		CHECK(fx.readFile(lib) == broken); // CHECK, not CHECK_EQ: the file is large
 		json_decref(patchJ);
@@ -260,6 +269,7 @@ struct Cases {
 		json_t* patchJ = parse(patchText(lib, ""));
 		std::unique_ptr<M> a(fx.create<M>());
 		a->dataFromJson(patchJ);
+		a->loadLibraryIfNeeded();
 
 		// What deleting a module mapping from the menu does: expMemDelete() records
 		// toJson() for undo, removes the entry, then the menu saves the library.
@@ -270,6 +280,7 @@ struct Cases {
 
 		// Undo: Rack calls dataFromJson() with the recorded state.
 		a->dataFromJson(beforeJ);
+		a->loadLibraryIfNeeded();
 		CHECK(hasModule(a.get(), "Befaco", "Rampage"));
 		json_decref(beforeJ);
 		json_decref(patchJ);
@@ -284,6 +295,8 @@ struct Cases {
 		std::unique_ptr<M> b(fx.create<M>());
 		a->dataFromJson(patchJ);
 		b->dataFromJson(patchJ);
+		a->loadLibraryIfNeeded();
+		b->loadLibraryIfNeeded();
 
 		json_t* fromA = parse(entryText("FromA"));
 		json_t* fromB = parse(entryText("FromB"));
@@ -298,6 +311,40 @@ struct Cases {
 		CHECK(hasModule(c.get(), "Test", "FromA"));
 		json_decref(fromA);
 		json_decref(fromB);
+		json_decref(patchJ);
+	}
+
+	// P8 (phase 2): dataFromJson() can run while Rack holds the engine lock, so it must not read the library.
+	static void patchLoadLeavesLibraryForUiThread(const char* slug) {
+		test::ModuleFixture fx(slug);
+		std::string factory = join(REPO_ROOT, "presets", "factory-midimap-library.json");
+		json_t* patchJ = parse(patchText(factory, ""));
+		std::unique_ptr<M> a(fx.create<M>());
+		auto start = std::chrono::steady_clock::now();
+		a->dataFromJson(patchJ);
+		double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+		CHECK_EQ(a->library->entries.size(), (size_t)0); // not read yet
+		// Reading the factory library here took about 30 ms (phase 8); without it this is well under 1 ms.
+		if (ms > 5.0) test::fail(__FILE__, __LINE__, "dataFromJson() took " + std::to_string(ms) + " ms");
+		a->loadLibraryIfNeeded();
+		CHECK(a->library->entries.size() > 0); // read on the UI thread
+		CHECK_EQ(a->midiMapLibraryFilename, factory);
+		json_decref(patchJ);
+	}
+
+	// P3 (phase 2): the user's default library is never saved over when it can't be read.
+	static void brokenDefaultLibraryNotOverwritten(const char* slug) {
+		test::ModuleFixture fx(slug);
+		std::string broken = libraryText() + "  oops";
+		fx.writeFile(fx.defaultLibraryPath(), broken);
+		json_t* patchJ = parse(patchText("", ""));
+		std::unique_ptr<M> a(fx.create<M>());
+		a->dataFromJson(patchJ);
+		a->loadLibraryIfNeeded();
+		CHECK(a->library->entries.size() > 2); // the factory library, in memory
+		CHECK_EQ(a->midiMapLibraryFilename, std::string("")); // with no file to save to
+		a->expMemSaveLibrary(true);
+		CHECK(fx.readFile(fx.defaultLibraryPath()) == broken);
 		json_decref(patchJ);
 	}
 };
@@ -316,6 +363,8 @@ void registerPersistenceTests(const std::string& n, const char* slug) {
 	reg("library file survives save and load", nullptr, &Cases<M>::roundTripLibrary);
 	reg("factory library loads and is copied to the user's default library", nullptr, &Cases<M>::factoryLibrary);
 	reg("saving a library into a missing folder fails cleanly", nullptr, &Cases<M>::saveToMissingFolder);
+	reg("loading a patch leaves reading the library to the UI thread", nullptr, &Cases<M>::patchLoadLeavesLibraryForUiThread);
+	reg("a default library with a syntax error is not overwritten", nullptr, &Cases<M>::brokenDefaultLibraryNotOverwritten);
 
 	// Regression test. The bug it caught (P6): dataToJson() keeps rack mappings with nprn < MAX_NPRN_ID (299), but
 	// dataFromJson() accepts nprn <= 299, so a mapping on NRPN 299 is dropped at the next save.
@@ -337,13 +386,14 @@ void registerPersistenceTests(const std::string& n, const char* slug) {
 	// unchecked; the NRPN adapter then indexes valuesNprn[300] and lastNPRNValues[300] with it.
 	reg("an out-of-range NRPN in a patch is rejected", nullptr,
 	    &Cases<M>::outOfRangeNprnInPatch);
-	reg("a patch whose library is missing leaves the user's default library alone", "P3: when the patch's library "
-	    "file can't be read, createMappingLibraryFromFactory() saves the factory library over the user's default "
-	    "midimap-library.json, without trying to load it first.",
+	// Regression test. The bug it caught (P3): when the patch's library file couldn't be read,
+	// createMappingLibraryFromFactory() saved the factory library over the user's default midimap-library.json,
+	// without trying to load it first.
+	reg("a patch whose library is missing leaves the user's default library alone", nullptr,
 	    &Cases<M>::missingLibraryKeepsDefaultLibrary);
-	reg("a library file with a syntax error is not overwritten", "P3: the factory library is loaded in its place but "
-	    "the file name is kept, so the next mapping save writes the factory library over the user's file.",
-	    &Cases<M>::brokenLibraryNotOverwritten);
+	// Regression test. The bug it caught (P3): the factory library was loaded in its place but the file name was
+	// kept, so the next mapping save wrote the factory library over the user's file.
+	reg("a library file with a syntax error is not overwritten", nullptr, &Cases<M>::brokenLibraryNotOverwritten);
 	reg("undo restores a deleted module mapping", "P4: undo entries hold only the library's file name, and the "
 	    "change has already been saved to that file, so undo re-reads the changed library.",
 	    &Cases<M>::undoRestoresLibraryChange);

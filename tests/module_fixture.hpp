@@ -57,7 +57,7 @@ struct ModuleFixture {
 		return m;
 	}
 
-	// Where loadDefaultMappingLibraryFromPresetFolder() looks: <user>/presets/RSBATechModules/<model>/midimap-library.json
+	// The user's default library, where loadMappingLibrary() looks: <user>/presets/RSBATechModules/<model>/midimap-library.json
 	std::string defaultLibraryPath() {
 		return rack::system::join(model->getUserPresetDirectory(), "midimap-library.json");
 	}
