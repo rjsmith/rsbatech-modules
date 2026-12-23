@@ -24,3 +24,5 @@ static int parityRegistered = (parity::registerParityTests<OrestesParityTraits::
 #include "memory_cases.hpp"
 
 static int memoryRegistered = (memory::registerMemoryTests<RSBATechModules::OrestesOne::OrestesOneModule>("Orestes-One", "OrestesOne"), 0);
+
+#include "e1_preset_cases.hpp"

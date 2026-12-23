@@ -1,0 +1,1 @@
+{"version":1,"devices":[{"id":1,"name":"VCVRack","interfaces":["midiIo","midiUsbDev","midiUsbHost","midiRtp"],"port":"port1","channel":1,"rate":10}],"buttons":{"leftTop":{},"leftMiddle":{},"leftBottom":{},"rightTop":{},"rightMiddle":{},"rightBottom":{}}}
