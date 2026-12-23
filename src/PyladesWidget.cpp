@@ -311,7 +311,7 @@ struct PyladesWidget : ThemedModuleWidget<PyladesModule>, ParamWidgetContextExte
 		oscConfigWidget->box.size = mm2px(Vec(77, 5));
 		oscConfigWidget->module = module;
 		if (module) {
-			oscConfigWidget->setOSCPort(module ? module->ip : NULL, module ? module->rxPort : NULL, module ? module->txPort : NULL);
+			oscConfigWidget->setOSCPort(module->ip, module->rxPort, module->txPort);
 		}
 		addChild(oscConfigWidget);
 
@@ -985,12 +985,18 @@ struct PyladesWidget : ThemedModuleWidget<PyladesModule>, ParamWidgetContextExte
 				case GLFW_KEY_D: {
 					if ((e.mods & RACK_MOD_MASK) == GLFW_MOD_SHIFT) {
 						enableLearn(LEARN_MODE::BIND_KEEP);
+						e.consume(this);
+						return;
 					}
 					if ((e.mods & RACK_MOD_MASK) == (GLFW_MOD_SHIFT | RACK_MOD_CTRL)) {
 						enableLearn(LEARN_MODE::BIND_CLEAR);
+						e.consume(this);
+						return;
 					}
 					if ((e.mods & RACK_MOD_MASK) == (GLFW_MOD_SHIFT | GLFW_MOD_ALT)) {
 						enableLearn(LEARN_MODE::BIND_AUTOMAP);
+						e.consume(this);
+						return;
 					}
 					break;
 				}

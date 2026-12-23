@@ -217,7 +217,7 @@ struct MemDisplay : OrestesLedDisplay {
 	}
 
 	virtual void onRemove(const RemoveEvent& e) override {
-    	INFO("Removing MemDisplay");
+    	// DEBUG("Removing MemDisplay");
     }
 
 };
@@ -242,7 +242,7 @@ struct OrestesOneWidget : ThemedModuleWidget<OrestesOneModule>, ParamWidgetConte
 
 	OrestesOneWidget(OrestesOneModule* module)
 		: ThemedModuleWidget<OrestesOneModule>(module, "OrestesOne") {
-		INFO("Creating OrestesOneWidget %s", module ? "with module" : "no module");	
+		// DEBUG("Creating OrestesOneWidget %s", module ? "with module" : "no module");	
 		setModule(module);
 		this->module = module;
 		box.size.x = 300;
@@ -292,7 +292,7 @@ struct OrestesOneWidget : ThemedModuleWidget<OrestesOneModule>, ParamWidgetConte
 		}
 
 		if (module) {
-   			INFO("Unregistering map widget");
+   			// DEBUG("Unregistering map widget");
 			OverlayMessageWidget::unregisterProvider(mapWidget);
 		} else {
 			INFO ("Destructor - no module");
@@ -300,7 +300,7 @@ struct OrestesOneWidget : ThemedModuleWidget<OrestesOneModule>, ParamWidgetConte
 	}
 
     virtual void onRemove(const RemoveEvent& e) override {
-    	INFO("Removing OrestesOneWidget");
+    	// DEBUG("Removing OrestesOneWidget");
     }
 
 	void step() override {
@@ -920,12 +920,18 @@ struct OrestesOneWidget : ThemedModuleWidget<OrestesOneModule>, ParamWidgetConte
 				case GLFW_KEY_D: {
 					if ((e.mods & RACK_MOD_MASK) == GLFW_MOD_SHIFT) {
 						enableLearn(LEARN_MODE::BIND_KEEP);
+						e.consume(this);
+						return;
 					}
 					if ((e.mods & RACK_MOD_MASK) == (GLFW_MOD_SHIFT | RACK_MOD_CTRL)) {
 						enableLearn(LEARN_MODE::BIND_CLEAR);
+						e.consume(this);
+						return;
 					}
 					if ((e.mods & RACK_MOD_MASK) == (GLFW_MOD_SHIFT | GLFW_MOD_ALT)) {
 						enableLearn(LEARN_MODE::BIND_AUTOMAP);
+						e.consume(this);
+						return;
 					}
 					break;
 				}

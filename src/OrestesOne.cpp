@@ -35,7 +35,7 @@ struct E1MidiOutput : OrestesOneOutput {
 
     static bool invalidASCIIChar (unsigned char c) 
     {  
-        return !(c>=0 && c <128);   
+        return c >= 128;
     } 
 
     E1MidiOutput() {
@@ -1719,7 +1719,7 @@ struct OrestesOneModule : Module {
 	 * Determines if module is excluded from automapping
 	 */
     bool isModuleAutomappable(Module* m) {
-    	if (!m) return false;
+		if (!m) return false;
 		auto p = std::pair<std::string, std::string>(m->model->plugin->slug, m->model->slug);
 		auto it = AUTOMAP_EXCLUDED_MODULES.find(p);
 		return (it == AUTOMAP_EXCLUDED_MODULES.end());
