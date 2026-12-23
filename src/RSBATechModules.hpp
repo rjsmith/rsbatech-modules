@@ -30,6 +30,17 @@ static const std::set<std::pair<std::string, std::string>> AUTOMAP_EXCLUDED_MODU
 static const std::string DEFAULT_LIBRARY_FILENAME = "midimap-library.json";
 static const std::string FACTORY_LIBRARY_FILENAME = "factory-midimap-library.json";
 
+/** A JSON string's value, or `fallback` when the value is missing or is not a string. */
+inline std::string jsonString(json_t* j, const std::string& fallback = "") {
+	const char* s = json_string_value(j);
+	return s ? s : fallback;
+}
+
+/** The NRPN if it is in 0..MAX_NPRN_ID, otherwise -1 (unmapped). */
+inline int validNprn(json_int_t nprn) {
+	return (nprn >= 0 && nprn <= MAX_NPRN_ID) ? (int)nprn : -1;
+}
+
 struct MemParam {
 	int paramId = -1;
     int nprn = -1;

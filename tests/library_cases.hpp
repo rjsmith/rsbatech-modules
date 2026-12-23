@@ -69,8 +69,11 @@ struct Cases {
 	}
 
 	static void parameterOutOfRange(const char* slug) {
-		// The module has 2 parameters; the entry maps parameter 500 on NRPN 0.
-		std::string how = applyInChild<M>(slug, "Small", 2, entryJson("Small", {{0, 1}, {500, 0}}), [](M* m) {
+		// The module has 2 parameters; the entry maps parameter 500 on NRPN 0. Parameter 0 is on no NRPN, so
+		// processMappings() skips it: its feedback would need APP->scene, which the fixture doesn't have.
+		std::string how = applyInChild<M>(slug, "Small", 2, entryJson("Small", {{0, -1}, {500, 0}}), [](M* m) {
+			for (int i = 0; i < RSBATechModules::MAX_CHANNELS; i++)
+				if (m->paramHandles[i].paramId == 500) _exit(3);
 			m->processMappings(1.f / 48000.f, true, true);
 		});
 		if (!how.empty()) test::fail(__FILE__, __LINE__, "entry mapping parameter 500 of a 2-parameter module: " + how);
@@ -86,15 +89,12 @@ void registerLibraryTests(const std::string& n, const char* slug) {
 	auto reg = [&](const std::string& what, const char* knownBug, void (*fn)(const char*)) {
 		test::registry().push_back(test::Case{name(n, what), knownBug, [=] { fn(slug); }});
 	};
-	reg("a library entry with more than 300 parameters is applied safely",
-	    "L2: expMemApply() gives every \"pm\" entry its own slot, with no stop at MAX_CHANNELS (300), so slot 300 "
-	    "onwards writes past paramHandles[], nprns[] and the other per-slot arrays (this SDK's Engine asserts on "
-	    "the unregistered handle at slot 300).",
-	    &Cases<M>::tooManyParameters);
-	reg("a library entry for a parameter the module doesn't have is skipped",
-	    "L3: expMemApply() maps the entry's \"p\" without checking it against the module's parameter count; "
-	    "processMappings() then reads module->paramQuantities[p] past the end of the vector.",
-	    &Cases<M>::parameterOutOfRange);
+	// Regression test. The bug it caught (L2): expMemApply() gave every "pm" entry its own slot, with no stop at
+	// MAX_CHANNELS (300), so slot 300 onwards wrote past paramHandles[], nprns[] and the other per-slot arrays.
+	reg("a library entry with more than 300 parameters is applied safely", nullptr, &Cases<M>::tooManyParameters);
+	// Regression test. The bug it caught (L3): expMemApply() mapped the entry's "p" without checking it against
+	// the module's parameter count; processMappings() then read module->paramQuantities[p] past the end.
+	reg("a library entry for a parameter the module doesn't have is skipped", nullptr, &Cases<M>::parameterOutOfRange);
 }
 
 } // namespace library

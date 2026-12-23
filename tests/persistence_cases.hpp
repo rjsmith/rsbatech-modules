@@ -318,21 +318,25 @@ void registerPersistenceTests(const std::string& n, const char* slug) {
 	reg("factory library loads and is copied to the user's default library", nullptr, &Cases<M>::factoryLibrary);
 	reg("saving a library into a missing folder fails cleanly", nullptr, &Cases<M>::saveToMissingFolder);
 
-	reg("a rack mapping on NRPN 299 is saved", "P6: dataToJson() keeps rack mappings with nprn < MAX_NPRN_ID (299), "
-	    "but dataFromJson() accepts nprn <= 299, so a mapping on NRPN 299 is dropped at the next save.",
+	// Regression test. The bug it caught (P6): dataToJson() keeps rack mappings with nprn < MAX_NPRN_ID (299), but
+	// dataFromJson() accepts nprn <= 299, so a mapping on NRPN 299 is dropped at the next save.
+	reg("a rack mapping on NRPN 299 is saved", nullptr,
 	    &Cases<M>::rackMappingNprn299);
 	reg("a file without a midiMap is rejected and the library kept", "P2: loadMidiMapFromLibrary() only checks the "
 	    "\"plugin\" field, so choosing a module preset (.vcvm) as a library empties the library and returns success.",
 	    &Cases<M>::rejectsFileWithoutMidiMap);
-	reg("a library entry with a missing field does not crash", "P1: midiMapJSONToMidiMap() assigns json_string_value() "
-	    "to std::string without a check; a missing \"l\", \"pn\" or \"mn\" passes NULL and crashes.",
+	// Regression test. The bug it caught (P1): midiMapJSONToMidiMap() assigns json_string_value() to std::string
+	// without a check; a missing "l", "pn" or "mn" passes NULL and crashes.
+	reg("a library entry with a missing field does not crash", nullptr,
 	    &Cases<M>::missingFieldsInLibraryEntry);
-	reg("a patch with a missing or wrong-typed field does not crash", "P1: dataFromJson() assigns json_string_value() "
-	    "to std::string without a check: rack mapping \"label\", page labels, midiMapLibraryFilename, and in Pylades "
-	    "\"ip\", \"txPort\" and \"rxPort\".",
+	// Regression test. The bug it caught (P1): dataFromJson() assigns json_string_value() to std::string without a
+	// check: rack mapping "label", page labels, midiMapLibraryFilename, and in Pylades "ip", "txPort" and
+	// "rxPort".
+	reg("a patch with a missing or wrong-typed field does not crash", nullptr,
 	    &Cases<M>::missingOrWrongFieldsInPatch);
-	reg("an out-of-range NRPN in a patch is rejected", "P7: dataFromJson() and expMemApply() pass the stored NRPN to "
-	    "setNprn() unchecked; the NRPN adapter then indexes valuesNprn[300] and lastNPRNValues[300] with it.",
+	// Regression test. The bug it caught (P7): dataFromJson() and expMemApply() pass the stored NRPN to setNprn()
+	// unchecked; the NRPN adapter then indexes valuesNprn[300] and lastNPRNValues[300] with it.
+	reg("an out-of-range NRPN in a patch is rejected", nullptr,
 	    &Cases<M>::outOfRangeNprnInPatch);
 	reg("a patch whose library is missing leaves the user's default library alone", "P3: when the patch's library "
 	    "file can't be read, createMappingLibraryFromFactory() saves the factory library over the user's default "

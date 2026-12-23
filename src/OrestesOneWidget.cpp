@@ -704,7 +704,7 @@ struct OrestesOneWidget : ThemedModuleWidget<OrestesOneModule>, ParamWidgetConte
 		json_t* pluginJ = json_object_get(importedPresetJ, "plugin");
         if (!pluginJ) return 0;
 
-		std::string pluginSlug = json_string_value(pluginJ);
+		std::string pluginSlug = jsonString(pluginJ);
 		
 		// Only handle presets or midimap JSON files from RSBATechModules plugin
 		if (!(pluginSlug == module->model->plugin->slug))
@@ -719,8 +719,9 @@ struct OrestesOneWidget : ThemedModuleWidget<OrestesOneModule>, ParamWidgetConte
 		json_t* midiMapJJ;
 		int importedModules = 0;
 		json_array_foreach(midiMapJ, i, midiMapJJ) {
-			std::string importedPluginSlug = json_string_value(json_object_get(midiMapJJ, "ps"));
-			std::string importedModuleSlug = json_string_value(json_object_get(midiMapJJ, "ms"));
+			std::string importedPluginSlug = jsonString(json_object_get(midiMapJJ, "ps"));
+			std::string importedModuleSlug = jsonString(json_object_get(midiMapJJ, "ms"));
+			if (importedPluginSlug.empty() || importedModuleSlug.empty()) continue;
 
 			// Find this mapped module in the current Orestes module midiMap
 			auto p = std::pair<std::string, std::string>(importedPluginSlug, importedModuleSlug);

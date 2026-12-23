@@ -681,6 +681,8 @@ private:
 
 			// Get ParamQuantity
 			int paramId = paramHandles[id].paramId;
+			if (paramId < 0 || paramId >= (int)module->paramQuantities.size())
+				continue;
 			ParamQuantity* paramQuantity = module->paramQuantities[paramId];
 			if (!paramQuantity)
 				continue;
@@ -1406,7 +1408,7 @@ private:
         // Send message to E1 to prep for new mappings before new values sent
         int maxNprnId = 0;
         for (MemParam* it : map->paramMap) {
-        	if (it->nprn > maxNprnId) {
+        	if (validNprn(it->nprn) > maxNprnId) {
         		maxNprnId = it->nprn;
         	}
         }
@@ -1419,8 +1421,12 @@ private:
 		int i = 0;
 		sendOSCEndMessage = 1;
 		for (MemParam* it : map->paramMap) {
+			// Skip what the library can't map safely: more slots than MAX_CHANNELS (L2), and parameters
+			// this module doesn't have (L3, e.g. after a plugin update removed some)
+			if (i >= MAX_CHANNELS) break;
+			if (it->paramId < 0 || it->paramId >= (int)m->params.size()) continue;
 			learnParam(i, m->id, it->paramId);
-			nprns[i].setNprn(it->nprn);
+			nprns[i].setNprn(validNprn(it->nprn));
 			nprns[i].nprnMode = it->nprnMode;
 			nprns[i].set14bit(true);
 			textLabel[i] = it->label;
@@ -1640,7 +1646,7 @@ private:
 		json_t* rackMappingJJ = json_object();		
 		json_t* paramMapJ = json_array();
 		for (auto p : rackMapping.paramMap) {
-            if (p->paramId >= 0 && p->nprn >= 0 && p->nprn < MAX_NPRN_ID && p->moduleId > 0) {
+            if (p->paramId >= 0 && p->nprn >= 0 && p->nprn <= MAX_NPRN_ID && p->moduleId > 0) {
                 json_t* paramMapJJ = json_object();
                 json_object_set_new(paramMapJJ, "paramId", json_integer(p->paramId));
                 json_object_set_new(paramMapJJ, "nprn", json_integer(p->nprn));
@@ -1760,7 +1766,7 @@ private:
 					APP->engine->updateParamHandle_NoLock(&paramHandles[mapIndex], -1, 0, true);
 				}
 
-				nprns[mapIndex].setNprn(nprnJ ? json_integer_value(nprnJ) : -1);
+				nprns[mapIndex].setNprn(nprnJ ? validNprn(json_integer_value(nprnJ)) : -1);
 				nprns[mapIndex].nprnMode = (NPRNMODE)json_integer_value(nprnModeJ);
 				nprns[mapIndex].set14bit(true);
 				midiOptions[mapIndex] = json_integer_value(midiOptionsJ);
@@ -1773,7 +1779,7 @@ private:
 						refreshParamHandleText(mapIndex);
 					}
 				}
-				if (labelJ) textLabel[mapIndex] = json_string_value(labelJ);
+				if (labelJ) textLabel[mapIndex] = jsonString(labelJ);
 				if (slewJ) rackParam[mapIndex].setSlew(json_real_value(slewJ));
 				if (minJ) rackParam[mapIndex].setMin(json_real_value(minJ));
 				if (maxJ) rackParam[mapIndex].setMax(json_real_value(maxJ));
@@ -1791,7 +1797,7 @@ private:
 			size_t pageLabelsIndex;
 			json_array_foreach(pageLabelsJ, pageLabelsIndex, pageLabelJ) {
 				if (pageLabelsIndex >= MAX_PAGES) continue;
-				pageLabels[pageLabelsIndex] = json_string_value(pageLabelJ);
+				pageLabels[pageLabelsIndex] = jsonString(pageLabelJ);
 			}
 		} else {
 			for (int i = 0; i < MAX_PAGES; i++) {
@@ -1807,9 +1813,9 @@ private:
 			if (oscIgnoreDevicesJ)	oscIgnoreDevices = json_boolean_value(oscIgnoreDevicesJ);
 			receiving = json_boolean_value(json_object_get(rootJ, "receiving"));
 			sending = json_boolean_value(json_object_get(rootJ, "sending"));
-			ip = json_string_value(json_object_get(rootJ, "ip"));
-			txPort = json_string_value(json_object_get(rootJ, "txPort"));
-			rxPort = json_string_value(json_object_get(rootJ, "rxPort"));
+			ip = jsonString(json_object_get(rootJ, "ip"), ip);
+			txPort = jsonString(json_object_get(rootJ, "txPort"), txPort);
+			rxPort = jsonString(json_object_get(rootJ, "rxPort"), rxPort);
 			receiverPower();
 			senderPower();
 		}
@@ -1829,7 +1835,7 @@ private:
                 p->nprn = json_integer_value(json_object_get(paramMapJJ, "nprn"));
                 if (p->nprn >= 0 && p->nprn <= MAX_NPRN_ID && p->paramId >= 0 && p->moduleId > 0) {
                     p->nprnMode = (NPRNMODE)json_integer_value(json_object_get(paramMapJJ, "nprnMode"));
-                    p->label = json_string_value(json_object_get(paramMapJJ, "label"));
+                    p->label = jsonString(json_object_get(paramMapJJ, "label"));
                     p->midiOptions = json_integer_value(json_object_get(paramMapJJ, "midiOptions"));
                     json_t* slewJ = json_object_get(paramMapJJ, "slew");
                     if (slewJ) p->slew = json_real_value(slewJ);
@@ -1847,7 +1853,7 @@ private:
 				size_t pageLabelsIndex;
 				json_array_foreach(pageLabelsJ, pageLabelsIndex, pageLabelJ) {
 					if (pageLabelsIndex >= MAX_PAGES) continue;
-					rackMapping.pageLabels[pageLabelsIndex] = json_string_value(pageLabelJ);
+					rackMapping.pageLabels[pageLabelsIndex] = jsonString(pageLabelJ);
 				}
 			}
 		}
@@ -1860,7 +1866,7 @@ private:
 		json_t* midiMapLibraryFilenameJ = json_object_get(rootJ, "midiMapLibraryFilename");
 		if (midiMapLibraryFilenameJ) {
 
-			midiMapLibraryFilename = json_string_value(midiMapLibraryFilenameJ);
+			midiMapLibraryFilename = jsonString(midiMapLibraryFilenameJ);
 
 			// Load library data from file into json
 			if (!midiMapLibraryFilename.empty()) {
@@ -1985,7 +1991,7 @@ private:
 		json_t* pluginJ = json_object_get(libraryJ, "plugin");
         if (!pluginJ) return false;
 
-		std::string pluginSlug = json_string_value(pluginJ);
+		std::string pluginSlug = jsonString(pluginJ);
 		// Only handle midimap library JSON files created by RSBATechModule
 		if (!(pluginSlug == this->model->plugin->slug))
 			return false;
@@ -2016,12 +2022,13 @@ private:
 	}
 
 	void midiMapJSONToMidiMap(json_t* midiMapJJ) {
-		std::string pluginSlug = json_string_value(json_object_get(midiMapJJ, "ps")); // pluginSlug
-		std::string moduleSlug = json_string_value(json_object_get(midiMapJJ, "ms")); // moduleSlug
+		std::string pluginSlug = jsonString(json_object_get(midiMapJJ, "ps")); // pluginSlug
+		std::string moduleSlug = jsonString(json_object_get(midiMapJJ, "ms")); // moduleSlug
+		if (pluginSlug.empty() || moduleSlug.empty()) return;
 
 		MemModule* a = new MemModule;
-		a->pluginName = json_string_value(json_object_get(midiMapJJ, "pn")); // pluginName
-		a->moduleName = json_string_value(json_object_get(midiMapJJ, "mn")); // moduleName
+		a->pluginName = jsonString(json_object_get(midiMapJJ, "pn")); // pluginName
+		a->moduleName = jsonString(json_object_get(midiMapJJ, "mn")); // moduleName
 		json_t* autoMappedJ = json_object_get(midiMapJJ, "am"); // autoMapped
 		if (autoMappedJ) {
 			a->autoMapped = json_boolean_value(autoMappedJ);
@@ -2036,7 +2043,7 @@ private:
 			p->paramId = json_integer_value(json_object_get(paramMapJJ, "p")); // paramId
 			p->nprn = json_integer_value(json_object_get(paramMapJJ, "n")); // nprnId
 			p->nprnMode = (NPRNMODE)json_integer_value(json_object_get(paramMapJJ, "nm")); // nprnMode
-			p->label = json_string_value(json_object_get(paramMapJJ, "l")); // label
+			p->label = jsonString(json_object_get(paramMapJJ, "l")); // label
 			p->midiOptions = json_integer_value(json_object_get(paramMapJJ, "o")); // midiOptions
 			json_t* slewJ = json_object_get(paramMapJJ, "s"); // slew
 			if (slewJ) p->slew = json_real_value(slewJ);
@@ -2053,7 +2060,7 @@ private:
 			size_t pageLabelsIndex;
 			json_array_foreach(pageLabelsJ, pageLabelsIndex, pageLabelJ) {
 				if (pageLabelsIndex >= MAX_PAGES) continue;
-				a->pageLabels[pageLabelsIndex] = json_string_value(pageLabelJ);
+				a->pageLabels[pageLabelsIndex] = jsonString(pageLabelJ);
 			}
 		}
 
