@@ -151,3 +151,22 @@ Finally:
 
 - [ ] Tag last commit with ```vX.Y.Z``` before pushing to github. (This will trigger the github actions to build a new release)
 
+### Electra One preset source (`electra-one/`)
+
+The `electra-one/` folder holds a copy of the Orestes-One Electra One preset, taken from the controller with the Electra One desktop app:
+
+| File | What it is |
+| --- | --- |
+| `preset.json` | The preset layout: pages, groups and controls |
+| `main.lua` | The preset's Lua script, including `E1_PRESET_VERSION` |
+| `data.json` | Settings saved on the controller |
+| `overrides.json` | Device port overrides |
+
+The published preset that users download is still the one on [app.electra.one](https://app.electra.one). This folder exists so the preset has a history in git next to the plugin, and so a protocol change can update both sides in one commit. Copy it from the controller and commit it at each preset release.
+
+Things to know before editing it:
+
+- The desktop app watches this folder. Saving a file only stages the change; it reaches the controller when the folder is pushed (from the app, or by writing `.electra/request.json`). `electra-one/CLAUDE.md` describes the request actions and is the guide for coding agents working here.
+- `.electra/` is the app's working folder (firmware reference files, hand-over journal, baseline copies). It has its own `.gitignore` and is never committed.
+- `main.lua` and `preset.json` must be 7-bit ASCII, or the SysEx transfer to the controller refuses them.
+- There are no `main-tests.lua` cases yet. See [the phase 7 review](docs/review/phase7-electra-one.md) for suggested ones.
