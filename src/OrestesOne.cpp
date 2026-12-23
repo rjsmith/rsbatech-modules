@@ -348,7 +348,7 @@ struct OrestesOneModule : Module {
         }
 
         void set14bit(bool value) {
-            module->midiParam[id].setLimits(0, 128 * 128 - 1, -1);
+            module->midiParam[id].setLimits(0, CONTROLLER_VALUE_MAX, -1);
         }
     };
 
@@ -473,7 +473,7 @@ struct OrestesOneModule : Module {
 		for (int id = 0; id < MAX_CHANNELS; id++) {
 			paramHandles[id].color = mappingIndicatorColor;
 			APP->engine->addParamHandle(&paramHandles[id]);
-			midiParam[id].setLimits(0, 16383, -1);
+			midiParam[id].setLimits(0, CONTROLLER_VALUE_MAX, -1);
 			nprns[id].module = this;
 			nprns[id].id = id;
 		}

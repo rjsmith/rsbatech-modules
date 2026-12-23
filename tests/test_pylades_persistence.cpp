@@ -15,7 +15,7 @@ struct PyladesParityTraits {
 };
 
 static int parityRegistered = (parity::registerParityTests<PyladesParityTraits::M, PyladesParityTraits>("Pylades", "Pylades",
-	"Q2 (R7): Pylades sets the 14-bit limits to 0-16384 (constructor and set14bit()); Orestes-One uses 0-16383.",
+	nullptr, // Q2 (phase 4), fixed: both modules use CONTROLLER_VALUE_MAX (16383)
 	nullptr,
 	nullptr), 0); // Q3 (phase 4), fixed: receiving and sending are now initialised
 

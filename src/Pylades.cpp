@@ -300,7 +300,7 @@ private:
         }
 
         void set14bit(bool value) {
-            module->rackParam[id].setLimits(0, 16384, -1);
+            module->rackParam[id].setLimits(0, CONTROLLER_VALUE_MAX, -1);
         }
     };
 
@@ -438,7 +438,7 @@ private:
 		for (int id = 0; id < MAX_CHANNELS; id++) {
 			paramHandles[id].color = mappingIndicatorColor;
 			APP->engine->addParamHandle(&paramHandles[id]);
-			rackParam[id].setLimits(0, 16384, -1);
+			rackParam[id].setLimits(0, CONTROLLER_VALUE_MAX, -1);
 			nprns[id].module = this;
 			nprns[id].id = id;
 		}
@@ -841,7 +841,7 @@ private:
 	 * /fader (updated fader value from TouchOSC)
 	 * ======
 	 * [0] 		Controller Id (int)
-	 * [1]		Value (int, 0-16384 14 bit integer)
+	 * [1]		Value (int, 0-16383 14 bit integer)
 	 * 
 	 * /pylades/next (jump to next mapped module to right of current selected module in rack)
 	 * =============
