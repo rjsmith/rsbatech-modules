@@ -170,20 +170,20 @@ TEST("Orestes-One protocol: SysEx with another manufacturer id is ignored") {
 TEST("Orestes-One protocol: E1 commands set the matching request") {
 	Fixture x;
 	CHECK(x.m->midiProcessMessage(sysex({0x01, 0x01})));
-	CHECK(x.m->e1ProcessNext);
+	CHECK(x.m->cmdNext);
 	CHECK(x.m->midiProcessMessage(sysex({0x01, 0x02})));
-	CHECK(x.m->e1ProcessPrev);
+	CHECK(x.m->cmdPrev);
 	CHECK(x.m->midiProcessMessage(sysex({0x01, 0x04})));
-	CHECK(x.m->e1ProcessListMappedModules);
+	CHECK(x.m->cmdListMappedModules);
 	CHECK(x.m->midiProcessMessage(sysex({0x01, 0x05, 0x02, 0x2B})));
-	CHECK(x.m->e1ProcessResetParameter);
-	CHECK_EQ(x.m->e1ProcessResetParameterNPRN, 299);
+	CHECK(x.m->cmdResetParameter);
+	CHECK_EQ(x.m->cmdResetParameterNPRN, 299);
 	CHECK(x.m->midiProcessMessage(sysex({0x01, 0x07})));
-	CHECK(x.m->e1ProcessApply);
+	CHECK(x.m->cmdApply);
 	CHECK(x.m->midiProcessMessage(sysex({0x01, 0x08})));
-	CHECK(x.m->e1ProcessApplyRackMapping);
+	CHECK(x.m->cmdApplyRackMapping);
 	CHECK(x.m->midiProcessMessage(sysex({0x01, 0x09})));
-	CHECK(x.m->e1VersionPoll);
+	CHECK(x.m->cmdVersionPoll);
 	CHECK(!x.m->midiProcessMessage(sysex({0x01, 0x0A})));
 }
 
@@ -193,9 +193,9 @@ TEST("Orestes-One protocol: module select carries the module position as y then 
 	addString(m, "38380");
 	addString(m, "1515");
 	CHECK(x.m->midiProcessMessage(m));
-	CHECK(x.m->e1ProcessSelect);
-	CHECK_EQ(x.m->e1SelectedModulePos.x, 1515.f);
-	CHECK_EQ(x.m->e1SelectedModulePos.y, 38380.f);
+	CHECK(x.m->cmdSelect);
+	CHECK_EQ(x.m->selectedModulePos.x, 1515.f);
+	CHECK_EQ(x.m->selectedModulePos.y, 38380.f);
 }
 
 // Regression test. The bug it caught: R1: parseE1SysEx() checks only that the message has 7 bytes, then reads

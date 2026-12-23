@@ -202,7 +202,7 @@ private:
 	/** [Stored to JSON] */
 	int midiOptions[MAX_CHANNELS];
 	/** [Stored to JSON] */
-	bool oscIgnoreDevices;
+	bool midiIgnoreDevices;
 	/** [Stored to JSON] */
 	bool clearMapsOnLoad;
 
@@ -212,25 +212,25 @@ private:
 	bool sending = false;
 
     // Flags to indicate command received from E1 to be processed in widget tick() thread
-    bool oscProcessNext;
-    bool oscProcessPrev;
-    bool oscProcessSelect;
-    bool oscProcessApply;
-    bool oscProcessApplyRackMapping;
-    math::Vec oscSelectedModulePos;
-    bool oscProcessResendOSCFeedback;
-    bool oscVersionPoll;
+    bool cmdNext;
+    bool cmdPrev;
+    bool cmdSelect;
+    bool cmdApply;
+    bool cmdApplyRackMapping;
+    math::Vec selectedModulePos;
+    bool cmdResendFeedback;
+    bool cmdVersionPoll;
 	bool oscReceived = false;
 	bool oscSent = false;
 
     // E1 Process flags
-    int sendOSCEndMessage = 0;
-    bool oscProcessListMappedModules;
+    int sendEndMessage = 0;
+    bool cmdListMappedModules;
     // Re-usable list of mapped modules
-    std::vector< RackMappedModuleListItem > oscMappedModuleList;
+    std::vector< RackMappedModuleListItem > mappedModuleList;
     size_t INITIAL_MAPPED_MODULE_LIST_SIZE = 100;
-    bool oscProcessResetParameter;
-    int oscProcessResetParameterNPRN;
+    bool cmdResetParameter;
+    int cmdResetParameterNPRN;
 
 	/** [Stored to Json] The mapped param handle of each channel */
 	ParamHandleIndicator paramHandles[MAX_CHANNELS];
@@ -283,7 +283,7 @@ private:
 	/** [Stored to Json] */
 	RackParam rackParam[MAX_CHANNELS];
 	/** [Stored to Json] */
-	bool oscResendPeriodically;
+	bool midiResendPeriodically;
 	dsp::ClockDivider midiResendDivider;
 
 	dsp::ClockDivider processDivider;
@@ -337,7 +337,7 @@ private:
 		lightDivider.setDivision(2048);
 		midiResendDivider.setDivision(APP->engine->getSampleRate() / 2);
 		onReset();
-		oscMappedModuleList.reserve(INITIAL_MAPPED_MODULE_LIST_SIZE);
+		mappedModuleList.reserve(INITIAL_MAPPED_MODULE_LIST_SIZE);
 	}
 
 	~PyladesModule() {
@@ -373,8 +373,8 @@ private:
 		scrollToModule = false;
 		link.forgetSentValues();
 		
-		oscIgnoreDevices = false;
-		oscResendPeriodically = false;
+		midiIgnoreDevices = false;
+		midiResendPeriodically = false;
 		midiResendDivider.reset();
 		processDivision = 4098;
 		processDivider.setDivision(processDivision);
@@ -382,14 +382,14 @@ private:
 		overlayEnabled = true;
 		clearMapsOnLoad = false;
 		
-		oscProcessNext = false;
-		oscProcessPrev = false;
-		oscProcessSelect = false;
-		oscProcessApply = false;
-		oscProcessApplyRackMapping = false;
-		oscProcessListMappedModules = false;
-		oscProcessResetParameter = false;
-		oscVersionPoll = false;
+		cmdNext = false;
+		cmdPrev = false;
+		cmdSelect = false;
+		cmdApply = false;
+		cmdApplyRackMapping = false;
+		cmdListMappedModules = false;
+		cmdResetParameter = false;
+		cmdVersionPoll = false;
 		midiMapLibraryFilename.clear();
 		libraryNeedsLoading = true;
 		autosaveMappingLibrary = true;
@@ -435,7 +435,7 @@ private:
 			if (!isValidPort(txPort)) txPort = TXPORT_DEFAULT;
 			int port = std::stoi(txPort);
 			oscSender.start(ip, port);
-			oscResendFeedback();
+			resendFeedback();
 		} else {
 			oscSender.stop();
 		}
@@ -444,7 +444,7 @@ private:
 	/**
 	 * Reads current parameter values for current mapped parameters and sends info via OSC
 	 */
-    void sendOSCFeedback(int id) {
+    void sendFeedback(int id) {
 
        if (id >= mapLen) return;
        // Update E1 control with mapped parameter name and value
@@ -493,8 +493,8 @@ private:
 			}
 		}
 
-		if (oscProcessResendOSCFeedback || (oscResendPeriodically && midiResendDivider.process())) {
-			oscResendFeedback();
+		if (cmdResendFeedback || (midiResendPeriodically && midiResendDivider.process())) {
+			resendFeedback();
 		}
 
 
@@ -547,7 +547,7 @@ private:
         bool stepParameterChange = processDivider.process();
         if (stepParameterChange || oscReceived) {
             processMappings(args.sampleTime, stepParameterChange, oscReceived);
-            processOscCommands();
+            processCommands();
         }
 
 	}
@@ -584,7 +584,7 @@ private:
 					int t = -1;
 
  
-                    if (!oscProcessResetParameter && nprn >= 0 && nprns[id].process()) {
+                    if (!cmdResetParameter && nprn >= 0 && nprns[id].process()) {
 					    // Check if NPRN value has been set and changed
 						switch (nprns[id].nprnMode) {
 							case NPRNMODE::DIRECT:
@@ -655,9 +655,9 @@ private:
 			        int v;
 
 					// Set a new value for the mapped parameter
-					if (oscProcessResetParameter && nprn == oscProcessResetParameterNPRN) {
+					if (cmdResetParameter && nprn == cmdResetParameterNPRN) {
                         rackParam[id].setValueToDefault();
-                        oscProcessResetParameterNPRN = -1;
+                        cmdResetParameterNPRN = -1;
                         lastValueOut[id] = -1;
                         nprns[id].resetValue(); // Forces NPRN adapter to emit NPRN message out
                     } else if (t >= 0) {
@@ -673,7 +673,7 @@ private:
 
 					// Midi feedback
 					if (lastValueOut[id] != v) {
-						if (!oscProcessResetParameter && nprn >= 0 && nprns[id].nprnMode == NPRNMODE::DIRECT)
+						if (!cmdResetParameter && nprn >= 0 && nprns[id].nprnMode == NPRNMODE::DIRECT)
                         							lastValueIn[id] = v;
 				        
 						// Send enriched parameter feedback to OSC
@@ -687,11 +687,11 @@ private:
 							nprns[id].setValue(v, lastValueIn[id] < 0);
 							lastValueOut[id] = v;
 							oscSent = true;
-							sendOSCFeedback(id);
-                        	oscProcessResetParameter = false;
+							sendFeedback(id);
+                        	cmdResetParameter = false;
                        		 // If we are broadcasting parameter updates when switching modules,
                        		 // record that we have now sent this parameter
-                        	if (sendOSCEndMessage > 0) sendOSCEndMessage--;
+                        	if (sendEndMessage > 0) sendEndMessage--;
                         }
 					}
 				} break;
@@ -713,10 +713,10 @@ private:
 		// Send end of mapping message, when switching between saved module mappings
 		// NB: Module parameters may get processed in multiple process() calls, so we need to wait until all the module parameters
 		// have been send to OSC before sending the final endChangeE1Module command to the OSC.
-        if (sendOSCEndMessage == 1) {
+        if (sendEndMessage == 1) {
           // Send end module mapping message to OSC
           endChangeE1Module();
-          sendOSCEndMessage = 0;
+          sendEndMessage = 0;
         }
 	}
 
@@ -789,49 +789,49 @@ private:
 			return oscReceived;
 		} else if (address == OSCMSG_NEXT_MODULE) {
 			// DEBUG("Received an OSC Next Command");
-            oscProcessNext = true;
+            cmdNext = true;
             return true;
 		} else if (address == OSCMSG_PREV_MODULE) {
             // DEBUG("Received an OSC Prev Command");
-            oscProcessNext = false;
-            oscProcessPrev = true;
+            cmdNext = false;
+            cmdPrev = true;
             return true;
 		} else if (address == OSCMSG_SELECT_MODULE) {
             // DEBUG ("Received an OSC Module Select Command");
             if (msg.getArgType(0) != osc::FLOAT_TYPE_TAG || msg.getArgType(1) != osc::FLOAT_TYPE_TAG)
                 return false;
-            oscProcessSelect = true;
+            cmdSelect = true;
             float moduleY = msg.getArgAsFloat(0);
             float moduleX = msg.getArgAsFloat(1);
-            oscSelectedModulePos = Vec(moduleX, moduleY);
+            selectedModulePos = Vec(moduleX, moduleY);
             return true;
 		} else if (address == OSCMSG_LIST_MODULES) {
             // DEBUG("Received an OSC List Mapped Modules Command");
-            oscProcessListMappedModules = true;
+            cmdListMappedModules = true;
             return true;
         } else if (address == OSCMSG_RESET_PARAM) {
-        	// DEBUG("Received an OSC Reset Parameter Command for id %d", oscProcessResetParameterNPRN);
+        	// DEBUG("Received an OSC Reset Parameter Command for id %d", cmdResetParameterNPRN);
  			if (msg.getArgType(0) != osc::INT32_TYPE_TAG)
  				return false;
- 			oscProcessResetParameter = true;
-            oscProcessResetParameterNPRN = msg.getArgAsInt(0);            
+ 			cmdResetParameter = true;
+            cmdResetParameterNPRN = msg.getArgAsInt(0);            
             return true;
         } else if (address == OSCMSG_RESEND) {
         	// DEBUG("Received an OSC Re-send OSC Feedback Command");
-            oscProcessResendOSCFeedback = true;
+            cmdResendFeedback = true;
             return true;
         } else if (address == OSCMSG_APPLY_MODULE) {
         	// Remotely switch on the "apply" mode, so next mouse click will apply mapped settings for selected module
         	// DEBUG("Received an OSC Apply Module Command");
-	        oscProcessApply = true;
+	        cmdApply = true;
 	        return true;	
         } else if (address == OSCMSG_APPLY_RACK_MAPPING) {
         	// DEBUG("Received an OSC Apply Rack Mapping Command");
-	        oscProcessApplyRackMapping = true;
+	        cmdApplyRackMapping = true;
 	        return true;
         } else if (address == OSCMSG_VERSION_POLL) {
         	// DEBUG("Received an OSC Version Poll Command");
-	        oscVersionPoll = true;
+	        cmdVersionPoll = true;
 	        return true;
 		} else {
 			WARN("Discarding unknown OSC message. OSC message had address: %s and %i args", msg.getAddress().c_str(), (int)msg.getNumArgs());
@@ -844,23 +844,23 @@ private:
  	/**
      * Additional process() handlers for commands received from OSC
      */
-    void processOscCommands() {
+    void processCommands() {
 
-        if (oscProcessListMappedModules) {
-            oscProcessListMappedModules = false;
-            sendE1MappedModulesList();
+        if (cmdListMappedModules) {
+            cmdListMappedModules = false;
+            sendMappedModulesList();
             return;
         }
 
-        if (oscProcessResendOSCFeedback) {
-            oscProcessResendOSCFeedback = false;
+        if (cmdResendFeedback) {
+            cmdResendFeedback = false;
         }
 
-        if (oscVersionPoll) {
+        if (cmdVersionPoll) {
         	// Send the Pylades plugin version to TouchOSC
         	std::string o1PluginVersion = model->plugin->version;
         	link.sendVersion(o1PluginVersion);
-        	oscVersionPoll = false;
+        	cmdVersionPoll = false;
         }
 
     }
@@ -868,9 +868,9 @@ private:
    /**
      * Build list of mapped Rack modules and transmit to E1
      */
-    void sendE1MappedModulesList() {
+    void sendMappedModulesList() {
 
-        oscMappedModuleList.clear();
+        mappedModuleList.clear();
 
         // Get list of all modules in current Rack, sorted by module y then x position
         std::list<Widget*> modules = APP->scene->rack->getModuleContainer()->children;
@@ -882,7 +882,7 @@ private:
         modules.sort(sort);
         std::list<Widget*>::iterator it = modules.begin();
 
-        oscMappedModuleList.clear();
+        mappedModuleList.clear();
         // Scan over all rack modules, determine if each is parameter-mapped
         for (; it != modules.end(); it++) {
             ModuleWidget* mw = dynamic_cast<ModuleWidget*>(*it);
@@ -897,14 +897,14 @@ private:
                     mw->box.pos.y,
                     mw->box.pos.x
                 };
-                oscMappedModuleList.push_back(item);
+                mappedModuleList.push_back(item);
             }
         }
-        link.sendModuleList(oscMappedModuleList);
+        link.sendModuleList(mappedModuleList);
 
     }
 
-	void oscResendFeedback() {
+	void resendFeedback() {
 		for (int i = 0; i < MAX_CHANNELS; i++) {
 			lastValueOut[i] = -1;
 			nprns[i].resetValue();
@@ -1278,7 +1278,7 @@ private:
 
 		expMemModuleId = m->id;
 		int i = 0;
-		sendOSCEndMessage = 1;
+		sendEndMessage = 1;
 		for (const MemParam& it : map->paramMap) {
 			// Skip what the library can't map safely: more slots than MAX_CHANNELS (L2), and parameters
 			// this module doesn't have (L3, e.g. after a plugin update removed some)
@@ -1296,9 +1296,9 @@ private:
 			// Force next processMappings() call to process all mappings after module controls have been switched
 			lastValueOut[i] = -1;
 
-			// If this parameter is mapped to a MIDI controller, increment the sendOSCEndMessage counter so
+			// If this parameter is mapped to a MIDI controller, increment the sendEndMessage counter so
 			// the process() code can figure out when it has sent all mapped parameters for the module to the E1
-		    if (nprns[i].getNprn() >= 0) sendOSCEndMessage++;
+		    if (nprns[i].getNprn() >= 0) sendEndMessage++;
 
 			i++;
 		}
@@ -1327,7 +1327,7 @@ private:
 		expMemModuleId = -1;
 
 		int i = 0;
-		sendOSCEndMessage = 1;
+		sendEndMessage = 1;
 		for (const MemParam& it : rackMapping.paramMap) {
 			learnParam(i,it.moduleId, it.paramId);
 			nprns[i].setNprn(it.nprn);
@@ -1341,9 +1341,9 @@ private:
 			// Force next processMappings() call to process all mappings after module controls have been switched
 			lastValueOut[i] = -1;
 
-			// If this parameter is mapped to a MIDI controller, increment the sendOSCEndMessage counter so
+			// If this parameter is mapped to a MIDI controller, increment the sendEndMessage counter so
 			// the process() code can figure out when it has sent all mapped parameters for the module to the E1
-		    if (nprns[i].getNprn() >= 0) sendOSCEndMessage++;
+		    if (nprns[i].getNprn() >= 0) sendEndMessage++;
 
 			i++;
 		}
@@ -1449,8 +1449,8 @@ private:
 		}
 		json_object_set_new(rootJ, "pageLabels", pageLabelsJ);
 
-		json_object_set_new(rootJ, "midiResendPeriodically", json_boolean(oscResendPeriodically));
-		json_object_set_new(rootJ, "midiIgnoreDevices", json_boolean(oscIgnoreDevices));
+		json_object_set_new(rootJ, "midiResendPeriodically", json_boolean(midiResendPeriodically));
+		json_object_set_new(rootJ, "midiIgnoreDevices", json_boolean(midiIgnoreDevices));
 		
 		// OSC connection
 		json_object_set_new(rootJ, "receiving", json_boolean(receiving));
@@ -1589,11 +1589,11 @@ private:
 		}
 		
 		json_t* oscResendPeriodicallyJ = json_object_get(rootJ, "midiResendPeriodically");
-		if (oscResendPeriodicallyJ) oscResendPeriodically = json_boolean_value(oscResendPeriodicallyJ);
+		if (oscResendPeriodicallyJ) midiResendPeriodically = json_boolean_value(oscResendPeriodicallyJ);
 
-		if (!oscIgnoreDevices) {
+		if (!midiIgnoreDevices) {
 			json_t* oscIgnoreDevicesJ = json_object_get(rootJ, "midiIgnoreDevices");
-			if (oscIgnoreDevicesJ)	oscIgnoreDevices = json_boolean_value(oscIgnoreDevicesJ);
+			if (oscIgnoreDevicesJ)	midiIgnoreDevices = json_boolean_value(oscIgnoreDevicesJ);
 			receiving = json_boolean_value(json_object_get(rootJ, "receiving"));
 			sending = json_boolean_value(json_object_get(rootJ, "sending"));
 			ip = jsonString(json_object_get(rootJ, "ip"), ip);

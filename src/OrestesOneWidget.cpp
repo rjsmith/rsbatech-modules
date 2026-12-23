@@ -63,9 +63,9 @@ struct OrestesOneChoice : MapModuleChoice<MAX_CHANNELS, OrestesOneModule> {
 				Menu* menu = new Menu;
 				menu->addChild(construct<NprnModeItem>(&MenuItem::text, "Direct", &NprnModeItem::module, module, &NprnModeItem::id, id, &NprnModeItem::nprnMode, NPRNMODE::DIRECT));
 				menu->addChild(construct<NprnModeItem>(&MenuItem::text, "Pickup (snap)", &NprnModeItem::module, module, &NprnModeItem::id, id, &NprnModeItem::nprnMode, NPRNMODE::PICKUP1));
-				reinterpret_cast<MenuItem*>(menu->children.back())->disabled = module->midiParam[id].clockMode != RackParam::CLOCKMODE::OFF;
+				reinterpret_cast<MenuItem*>(menu->children.back())->disabled = module->rackParam[id].clockMode != RackParam::CLOCKMODE::OFF;
 				menu->addChild(construct<NprnModeItem>(&MenuItem::text, "Pickup (jump)", &NprnModeItem::module, module, &NprnModeItem::id, id, &NprnModeItem::nprnMode, NPRNMODE::PICKUP2));
-				reinterpret_cast<MenuItem*>(menu->children.back())->disabled = module->midiParam[id].clockMode != RackParam::CLOCKMODE::OFF;
+				reinterpret_cast<MenuItem*>(menu->children.back())->disabled = module->rackParam[id].clockMode != RackParam::CLOCKMODE::OFF;
 				menu->addChild(construct<NprnModeItem>(&MenuItem::text, "Toggle", &NprnModeItem::module, module, &NprnModeItem::id, id, &NprnModeItem::nprnMode, NPRNMODE::TOGGLE));
 				menu->addChild(construct<NprnModeItem>(&MenuItem::text, "Toggle + Value", &NprnModeItem::module, module, &NprnModeItem::id, id, &NprnModeItem::nprnMode, NPRNMODE::TOGGLE_VALUE));
 				return menu;
@@ -98,10 +98,10 @@ struct OrestesOneChoice : MapModuleChoice<MAX_CHANNELS, OrestesOneModule> {
 				};
 
 				Menu* menu = new Menu;
-				menu->addChild(construct<PresetItem>(&MenuItem::text, "Default", &PresetItem::p, &module->midiParam[id], &PresetItem::min, 0.f, &PresetItem::max, 1.f));
-				menu->addChild(construct<PresetItem>(&MenuItem::text, "Inverted", &PresetItem::p, &module->midiParam[id], &PresetItem::min, 1.f, &PresetItem::max, 0.f));
-				menu->addChild(construct<PresetItem>(&MenuItem::text, "Lower 50%", &PresetItem::p, &module->midiParam[id], &PresetItem::min, 0.f, &PresetItem::max, 0.5f));
-				menu->addChild(construct<PresetItem>(&MenuItem::text, "Upper 50%", &PresetItem::p, &module->midiParam[id], &PresetItem::min, 0.5f, &PresetItem::max, 1.f));
+				menu->addChild(construct<PresetItem>(&MenuItem::text, "Default", &PresetItem::p, &module->rackParam[id], &PresetItem::min, 0.f, &PresetItem::max, 1.f));
+				menu->addChild(construct<PresetItem>(&MenuItem::text, "Inverted", &PresetItem::p, &module->rackParam[id], &PresetItem::min, 1.f, &PresetItem::max, 0.f));
+				menu->addChild(construct<PresetItem>(&MenuItem::text, "Lower 50%", &PresetItem::p, &module->rackParam[id], &PresetItem::min, 0.f, &PresetItem::max, 0.5f));
+				menu->addChild(construct<PresetItem>(&MenuItem::text, "Upper 50%", &PresetItem::p, &module->rackParam[id], &PresetItem::min, 0.5f, &PresetItem::max, 1.f));
 				return menu;
 			}
 		}; // struct PresetMenuItem
@@ -161,13 +161,13 @@ struct OrestesOneChoice : MapModuleChoice<MAX_CHANNELS, OrestesOneModule> {
 			}
 		}; // struct LabelMenuItem
 
-		menu->addChild(new SlewSlider(&module->midiParam[id]));
+		menu->addChild(new SlewSlider(&module->rackParam[id]));
 		menu->addChild(construct<MenuLabel>(&MenuLabel::text, "Scaling"));
 		std::string l = string::f("Input %s", module->nprns[id].getNprn() >= 0 ? "MIDI NPRN" : "");
-		menu->addChild(construct<ScalingInputLabel>(&MenuLabel::text, l, &ScalingInputLabel::p, &module->midiParam[id]));
-		menu->addChild(construct<ScalingOutputLabel>(&MenuLabel::text, "Parameter range", &ScalingOutputLabel::p, &module->midiParam[id]));
-		menu->addChild(new MinSlider(&module->midiParam[id]));
-		menu->addChild(new MaxSlider(&module->midiParam[id]));
+		menu->addChild(construct<ScalingInputLabel>(&MenuLabel::text, l, &ScalingInputLabel::p, &module->rackParam[id]));
+		menu->addChild(construct<ScalingOutputLabel>(&MenuLabel::text, "Parameter range", &ScalingOutputLabel::p, &module->rackParam[id]));
+		menu->addChild(new MinSlider(&module->rackParam[id]));
+		menu->addChild(new MaxSlider(&module->rackParam[id]));
 		menu->addChild(construct<PresetMenuItem>(&MenuItem::text, "Presets", &PresetMenuItem::module, module, &PresetMenuItem::id, id));
 		menu->addChild(new MenuSeparator());
 		menu->addChild(construct<LabelMenuItem>(&MenuItem::text, "Custom label", &LabelMenuItem::module, module, &LabelMenuItem::id, id));
@@ -307,25 +307,25 @@ struct OrestesOneWidget : ThemedModuleWidget<OrestesOneModule>, ParamWidgetConte
 		ThemedModuleWidget<OrestesOneModule>::step();
 		if (module) {
 			// MEM
-			if (module->e1ProcessPrev || expMemPrevTrigger.process(module->params[OrestesOneModule::PARAM_PREV].getValue())) {
-			    module->e1ProcessPrev = false;
+			if (module->cmdPrev || expMemPrevTrigger.process(module->params[OrestesOneModule::PARAM_PREV].getValue())) {
+			    module->cmdPrev = false;
 				expMemPrevModule();
 			}
-			if (module->e1ProcessNext || expMemNextTrigger.process(module->params[OrestesOneModule::PARAM_NEXT].getValue())) {
-			    module->e1ProcessNext = false;
+			if (module->cmdNext || expMemNextTrigger.process(module->params[OrestesOneModule::PARAM_NEXT].getValue())) {
+			    module->cmdNext = false;
 				expMemNextModule();
 			}
-			if (module->e1ProcessSelect) {
-			    module->e1ProcessSelect = false;
-			    expMemSelectModule(module->e1SelectedModulePos);
-			    module->e1SelectedModulePos = Vec(0,0);
+			if (module->cmdSelect) {
+			    module->cmdSelect = false;
+			    expMemSelectModule(module->selectedModulePos);
+			    module->selectedModulePos = Vec(0,0);
 			}
-			if (module->e1ProcessApply || expMemParamTrigger.process(module->params[OrestesOneModule::PARAM_APPLY].getValue())) {
-				module->e1ProcessApply = false;
+			if (module->cmdApply || expMemParamTrigger.process(module->params[OrestesOneModule::PARAM_APPLY].getValue())) {
+				module->cmdApply = false;
 				enableLearn(LEARN_MODE::MEM);
 			}
-			if (module->e1ProcessApplyRackMapping) {
-				module->e1ProcessApplyRackMapping = false;
+			if (module->cmdApplyRackMapping) {
+				module->cmdApplyRackMapping = false;
 				module->expMemApplyRackMapping();
 			}
 			module->lights[0].setBrightness(learnMode == LEARN_MODE::MEM);
@@ -789,13 +789,13 @@ struct OrestesOneWidget : ThemedModuleWidget<OrestesOneModule>, ParamWidgetConte
 				std::string midiCatId = "";
 				std::list<Widget*> w;
 				w.push_back(construct<MapMenuItem>(&MenuItem::text, string::f("Re-map %s", midiCatId.c_str()), &MapMenuItem::module, module, &MapMenuItem::pq, pq, &MapMenuItem::currentId, id));
-				w.push_back(new SlewSlider(&module->midiParam[id]));
+				w.push_back(new SlewSlider(&module->rackParam[id]));
 				w.push_back(construct<MenuLabel>(&MenuLabel::text, "Scaling"));
 				std::string l = string::f("Input %s", module->nprns[id].getNprn() >= 0 ? "MIDI NPRN" : "");
-				w.push_back(construct<ScalingInputLabel>(&MenuLabel::text, l, &ScalingInputLabel::p, &module->midiParam[id]));
-				w.push_back(construct<ScalingOutputLabel>(&MenuLabel::text, "Parameter range", &ScalingOutputLabel::p, &module->midiParam[id]));
-				w.push_back(new MinSlider(&module->midiParam[id]));
-				w.push_back(new MaxSlider(&module->midiParam[id]));
+				w.push_back(construct<ScalingInputLabel>(&MenuLabel::text, l, &ScalingInputLabel::p, &module->rackParam[id]));
+				w.push_back(construct<ScalingOutputLabel>(&MenuLabel::text, "Parameter range", &ScalingOutputLabel::p, &module->rackParam[id]));
+				w.push_back(new MinSlider(&module->rackParam[id]));
+				w.push_back(new MaxSlider(&module->rackParam[id]));
 				w.push_back(construct<CenterModuleItem>(&MenuItem::text, "Go to mapping module", &CenterModuleItem::mw, this));
 				w.push_back(new OrestesOneEndItem);
 
@@ -959,7 +959,7 @@ struct OrestesOneWidget : ThemedModuleWidget<OrestesOneModule>, ParamWidgetConte
 		));
 		menu->addChild(createSubmenuItem("Re-send MIDI feedback", "",
 			[=](Menu* menu) {
-				menu->addChild(createMenuItem("Now", "", [=]() { module->midiResendFeedback(); }));
+				menu->addChild(createMenuItem("Now", "", [=]() { module->resendFeedback(); }));
 				menu->addChild(createBoolPtrMenuItem("Periodically", "", &module->midiResendPeriodically));
 			}
 		));

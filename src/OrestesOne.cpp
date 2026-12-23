@@ -302,23 +302,23 @@ struct OrestesOneModule : Module {
 	bool clearMapsOnLoad;
 
     // Flags to indicate command received from E1 to be processed in widget tick() thread
-    bool e1ProcessNext;
-    bool e1ProcessPrev;
-    bool e1ProcessSelect;
-    bool e1ProcessApply;
-    bool e1ProcessApplyRackMapping;
-    math::Vec e1SelectedModulePos;
-    bool e1ProcessResendMIDIFeedback;
-    bool e1VersionPoll;
+    bool cmdNext;
+    bool cmdPrev;
+    bool cmdSelect;
+    bool cmdApply;
+    bool cmdApplyRackMapping;
+    math::Vec selectedModulePos;
+    bool cmdResendFeedback;
+    bool cmdVersionPoll;
 
     // E1 Process flags
-    int sendE1EndMessage = 0;
-    bool e1ProcessListMappedModules;
+    int sendEndMessage = 0;
+    bool cmdListMappedModules;
     // Re-usable list of mapped modules
-    std::vector< RackMappedModuleListItem > e1MappedModuleList;
+    std::vector< RackMappedModuleListItem > mappedModuleList;
     size_t INITIAL_MAPPED_MODULE_LIST_SIZE = 100;
-    bool e1ProcessResetParameter;
-    int e1ProcessResetParameterNPRN;
+    bool cmdResetParameter;
+    int cmdResetParameterNPRN;
 
 	/** [Stored to Json] The mapped param handle of each channel */
 	ParamHandleIndicator paramHandles[MAX_CHANNELS];
@@ -371,7 +371,7 @@ struct OrestesOneModule : Module {
 	bool overlayEnabled;
 
 	/** [Stored to Json] */
-	RackParam midiParam[MAX_CHANNELS];
+	RackParam rackParam[MAX_CHANNELS];
 	/** [Stored to Json] */
 	bool midiResendPeriodically;
 	dsp::ClockDivider midiResendDivider;
@@ -416,13 +416,13 @@ struct OrestesOneModule : Module {
 		for (int id = 0; id < MAX_CHANNELS; id++) {
 			paramHandles[id].color = mappingIndicatorColor;
 			APP->engine->addParamHandle(&paramHandles[id]);
-			midiParam[id].setLimits(0, CONTROLLER_VALUE_MAX, -1);
-			nprns[id].attach(&link, valuesNprn, valuesNprnTs, &ts, &midiParam[id]);
+			rackParam[id].setLimits(0, CONTROLLER_VALUE_MAX, -1);
+			nprns[id].attach(&link, valuesNprn, valuesNprnTs, &ts, &rackParam[id]);
 		}
 		indicatorDivider.setDivision(2048);
 		midiResendDivider.setDivision(APP->engine->getSampleRate() / 2);
 		onReset();
-		e1MappedModuleList.reserve(INITIAL_MAPPED_MODULE_LIST_SIZE);
+		mappedModuleList.reserve(INITIAL_MAPPED_MODULE_LIST_SIZE);
 	}
 
 	~OrestesOneModule() {
@@ -449,7 +449,7 @@ struct OrestesOneModule : Module {
 			nprns[i].nprnMode = NPRNMODE::DIRECT;
 			textLabel[i] = "";
 			midiOptions[i] = 0;
-			midiParam[i].reset();
+			rackParam[i].reset();
 		}
         for (int i = 0; i < MAX_PAGES; i++) {
             pageLabels[i].clear();
@@ -469,14 +469,14 @@ struct OrestesOneModule : Module {
 		overlayEnabled = true;
 		clearMapsOnLoad = false;
 		
-		e1ProcessNext = false;
-		e1ProcessPrev = false;
-		e1ProcessSelect = false;
-		e1ProcessApply = false;
-		e1ProcessApplyRackMapping = false;
-		e1ProcessListMappedModules = false;
-		e1ProcessResetParameter = false;
-		e1VersionPoll = false;
+		cmdNext = false;
+		cmdPrev = false;
+		cmdSelect = false;
+		cmdApply = false;
+		cmdApplyRackMapping = false;
+		cmdListMappedModules = false;
+		cmdResetParameter = false;
+		cmdVersionPoll = false;
 		midiMapLibraryFilename.clear();
 		libraryNeedsLoading = true;
 		autosaveMappingLibrary = true;
@@ -493,7 +493,7 @@ struct OrestesOneModule : Module {
 		midiResendDivider.setDivision(APP->engine->getSampleRate() / 2);
 	}
 
-    void sendE1Feedback(int id) {
+    void sendFeedback(int id) {
 
        if (id >= mapLen) return;
        // Update E1 control with mapped parameter name and value
@@ -543,8 +543,8 @@ struct OrestesOneModule : Module {
 			}
 		}
 
-		if (e1ProcessResendMIDIFeedback || (midiResendPeriodically && midiResendDivider.process())) {
-			midiResendFeedback();
+		if (cmdResendFeedback || (midiResendPeriodically && midiResendDivider.process())) {
+			resendFeedback();
 		}
 
         // Only step channels when some midi event has been received. Additionally
@@ -554,7 +554,7 @@ struct OrestesOneModule : Module {
         bool stepParameterChange = processDivider.process();
         if (stepParameterChange || midiReceived) {
             processMappings(args.sampleTime, stepParameterChange, midiReceived);
-            processE1Commands();
+            processCommands();
         }
 
 	}
@@ -587,11 +587,11 @@ struct OrestesOneModule : Module {
 
 			switch (midiMode) {
 				case MIDIMODE::MIDIMODE_DEFAULT: {
-					midiParam[id].paramQuantity = paramQuantity;
+					rackParam[id].paramQuantity = paramQuantity;
 					int t = -1;
 
  
-                    if (!e1ProcessResetParameter && nprn >= 0 && nprns[id].process()) {
+                    if (!cmdResetParameter && nprn >= 0 && nprns[id].process()) {
 					    // Check if NPRN value has been set and changed
 						switch (nprns[id].nprnMode) {
 							case NPRNMODE::DIRECT:
@@ -602,8 +602,8 @@ struct OrestesOneModule : Module {
 								break;
 							case NPRNMODE::PICKUP1:
 								if (lastValueIn[id] != nprns[id].getValue()) {
-									if (midiParam[id].isNear(lastValueIn[id])) {
-										midiParam[id].resetFilter();
+									if (rackParam[id].isNear(lastValueIn[id])) {
+										rackParam[id].resetFilter();
 										t = nprns[id].getValue();
 									}
 									lastValueIn[id] = nprns[id].getValue();
@@ -611,8 +611,8 @@ struct OrestesOneModule : Module {
 								break;
 							case NPRNMODE::PICKUP2:
 								if (lastValueIn[id] != nprns[id].getValue()) {
-									if (midiParam[id].isNear(lastValueIn[id], nprns[id].getValue())) {
-										midiParam[id].resetFilter();
+									if (rackParam[id].isNear(lastValueIn[id], nprns[id].getValue())) {
+										rackParam[id].resetFilter();
 										t = nprns[id].getValue();
 									}
 									lastValueIn[id] = nprns[id].getValue();
@@ -620,19 +620,19 @@ struct OrestesOneModule : Module {
 								break;
 							case NPRNMODE::TOGGLE:
 								if (nprns[id].getValue() > 0 && (lastValueIn[id] == -1 || lastValueIn[id] >= 0)) {
-									t = midiParam[id].getLimitMax();
+									t = rackParam[id].getLimitMax();
 									lastValueIn[id] = -2;
 								}
 								else if (nprns[id].getValue() == 0 && lastValueIn[id] == -2) {
-									t = midiParam[id].getLimitMax();
+									t = rackParam[id].getLimitMax();
 									lastValueIn[id] = -3;
 								}
 								else if (nprns[id].getValue() > 0 && lastValueIn[id] == -3) {
-									t = midiParam[id].getLimitMin();
+									t = rackParam[id].getLimitMin();
 									lastValueIn[id] = -4;
 								}
 								else if (nprns[id].getValue() == 0 && lastValueIn[id] == -4) {
-									t = midiParam[id].getLimitMin();
+									t = rackParam[id].getLimitMin();
 									lastValueIn[id] = -1;
 								}
 								break;
@@ -642,15 +642,15 @@ struct OrestesOneModule : Module {
 									lastValueIn[id] = -2;
 								}
 								else if (nprns[id].getValue() == 0 && lastValueIn[id] == -2) {
-									t = midiParam[id].getValue();
+									t = rackParam[id].getValue();
 									lastValueIn[id] = -3;
 								}
 								else if (nprns[id].getValue() > 0 && lastValueIn[id] == -3) {
-									t = midiParam[id].getLimitMin();
+									t = rackParam[id].getLimitMin();
 									lastValueIn[id] = -4;
 								}
 								else if (nprns[id].getValue() == 0 && lastValueIn[id] == -4) {
-									t = midiParam[id].getLimitMin();
+									t = rackParam[id].getLimitMin();
 									lastValueIn[id] = -1;
 								}
 								break;
@@ -660,27 +660,27 @@ struct OrestesOneModule : Module {
 			        int v;
 
 					// Set a new value for the mapped parameter
-					if (e1ProcessResetParameter && nprn == e1ProcessResetParameterNPRN) {
-                        midiParam[id].setValueToDefault();
-                        e1ProcessResetParameterNPRN = -1;
+					if (cmdResetParameter && nprn == cmdResetParameterNPRN) {
+                        rackParam[id].setValueToDefault();
+                        cmdResetParameterNPRN = -1;
                         lastValueOut[id] = -1;
                         nprns[id].resetValue(); // Forces NPRN adapter to emit NPRM message out
 
                     } else if (t >= 0) {
-						midiParam[id].setValue(t);
+						rackParam[id].setValue(t);
 						if (overlayEnabled && overlayQueue.capacity() > 0) overlayQueue.push(id);
 					}
 
 					// Apply value on the mapped parameter (respecting slew and scale)
-					midiParam[id].process(st);
+					rackParam[id].process(st);
 
 					// Retrieve the current value of the parameter (ignoring slew and scale)
-					v = midiParam[id].getValue();
+					v = rackParam[id].getValue();
 
 					// Midi feedback
 					if (lastValueOut[id] != v) {
 
-						if (!e1ProcessResetParameter && nprn >= 0 && nprns[id].nprnMode == NPRNMODE::DIRECT)
+						if (!cmdResetParameter && nprn >= 0 && nprns[id].nprnMode == NPRNMODE::DIRECT)
                         							lastValueIn[id] = v;
 				        
 
@@ -696,11 +696,11 @@ struct OrestesOneModule : Module {
 							lastValueOut[id] = v;
 
 							// DEBUG("Sending MIDI feedback for %d, value %d", id, v);
-							sendE1Feedback(id);
-                        	e1ProcessResetParameter = false;
+							sendFeedback(id);
+                        	cmdResetParameter = false;
                        		 // If we are broadcasting parameter updates when switching modules,
                        		 // record that we have now sent this parameter
-                        	if (sendE1EndMessage > 0) sendE1EndMessage--;
+                        	if (sendEndMessage > 0) sendEndMessage--;
                         }
 					}
 				} break;
@@ -722,10 +722,10 @@ struct OrestesOneModule : Module {
 		// Send end of mapping message, when switching between saved module mappings
 		// NB: Module parameters may get processed in multiple process() calls, so we need to wait until all the module parameters
 		// have been send to E1 before sending the final endChangeE1Module command to the E1.
-        if (sendE1EndMessage == 1) {
+        if (sendEndMessage == 1) {
           // Send end module mapping message to E1
           endChangeE1Module();
-          sendE1EndMessage = 0;
+          sendEndMessage = 0;
         }
 	}
 
@@ -753,24 +753,24 @@ struct OrestesOneModule : Module {
     /**
      * Additional process() handlers for commands received from E1
      */
-    void processE1Commands() {
+    void processCommands() {
 
-        if (e1ProcessListMappedModules) {
-            e1ProcessListMappedModules = false;
-            sendE1MappedModulesList();
+        if (cmdListMappedModules) {
+            cmdListMappedModules = false;
+            sendMappedModulesList();
             return;
         }
 
-        if (e1ProcessResendMIDIFeedback) {
-            e1ProcessResendMIDIFeedback = false;
+        if (cmdResendFeedback) {
+            cmdResendFeedback = false;
         }
 
-        if (e1VersionPoll) {
+        if (cmdVersionPoll) {
             INFO("Connecting to Electra One...");
         	// Send the OrestesOne plugin version to E1
         	std::string o1PluginVersion = model->plugin->version;
         	link.sendVersion(o1PluginVersion);
-        	e1VersionPoll = false;
+        	cmdVersionPoll = false;
         }
 
     }
@@ -778,9 +778,9 @@ struct OrestesOneModule : Module {
     /**
      * Build list of mapped Rack modules and transmit to E1
      */
-    void sendE1MappedModulesList() {
+    void sendMappedModulesList() {
 
-        e1MappedModuleList.clear();
+        mappedModuleList.clear();
 
         // Get list of all modules in current Rack, sorted by module y then x position
         std::list<Widget*> modules = APP->scene->rack->getModuleContainer()->children;
@@ -792,7 +792,7 @@ struct OrestesOneModule : Module {
         modules.sort(sort);
         std::list<Widget*>::iterator it = modules.begin();
 
-        e1MappedModuleList.clear();
+        mappedModuleList.clear();
         // Scan over all rack modules, determine if each is parameter-mapped
         for (; it != modules.end(); it++) {
             ModuleWidget* mw = dynamic_cast<ModuleWidget*>(*it);
@@ -807,11 +807,11 @@ struct OrestesOneModule : Module {
                     mw->box.pos.y,
                     mw->box.pos.x
                 };
-                e1MappedModuleList.push_back(item);
+                mappedModuleList.push_back(item);
             }
         }
 
-        link.sendModuleList(e1MappedModuleList);
+        link.sendModuleList(mappedModuleList);
 
     }
 
@@ -913,14 +913,14 @@ struct OrestesOneModule : Module {
                     // Next
                     case 0x01: {
                         // DEBUG("Received an E1 Next Command");
-                        e1ProcessNext = true;
+                        cmdNext = true;
                         return true;
                     }
                     // Prev
                     case 0x02: {
                         // DEBUG("Received an E1 Prev Command");
-                        e1ProcessNext = false;
-                        e1ProcessPrev = true;
+                        cmdNext = false;
+                        cmdPrev = true;
                         return true;
                     }
                     // Module Select
@@ -931,48 +931,48 @@ struct OrestesOneModule : Module {
                         float moduleY, moduleX;
                         if (!floatFromSysEx(msg.bytes, pos, moduleY) || !floatFromSysEx(msg.bytes, pos, moduleX))
                             return false;
-                        e1ProcessSelect = true;
-                        e1SelectedModulePos = Vec(moduleX, moduleY);
+                        cmdSelect = true;
+                        selectedModulePos = Vec(moduleX, moduleY);
                         return true;
                     }
                     // List Mapped Modules
                     case 0x04: {
                         // DEBUG("Received an E1 List Mapped Modules Command");
-                        e1ProcessListMappedModules = true;
+                        cmdListMappedModules = true;
                         return true;
                     }
                     // Reset parameter to its default
                     case 0x05: {
                         if (msg.getSize() < 8)
                             return false;
-                        e1ProcessResetParameter = true;
-                        e1ProcessResetParameterNPRN = ((int) msg.bytes.at(6) << 7) + ((int) msg.bytes.at(7));
+                        cmdResetParameter = true;
+                        cmdResetParameterNPRN = ((int) msg.bytes.at(6) << 7) + ((int) msg.bytes.at(7));
 
-                        // DEBUG("Received an E1 Reset Parameter Command for NPRN %d", e1ProcessResetParameterNPRN);
+                        // DEBUG("Received an E1 Reset Parameter Command for NPRN %d", cmdResetParameterNPRN);
                         return true;
                     }
                     // Re-send MIDI feedback
                     case 0x06: {
                         // DEBUG("Received an E1 Re-send MIDI Feedback Command");
-                        e1ProcessResendMIDIFeedback = true;
+                        cmdResendFeedback = true;
                         return true;
                     }
                     // Apply Module
 	                case 0x07: {
 	                	// DEBUG("Received an E1 Apply Module Command");
-	                	e1ProcessApply = true;
+	                	cmdApply = true;
 	                	return true;	
 	                }
 	                // Apply Rack Mapping
 	            	case 0x08: {
 	            		// DEBUG("Received an E1 Apply Rack Mapping Command");
-	            		e1ProcessApplyRackMapping = true;
+	            		cmdApplyRackMapping = true;
 	            		return true;
 	            	}
 	            	// Version Poll
 	            	case 0x09: {
 	            		// DEBUG("Received an E1 Version Poll Command");
-	            		e1VersionPoll = true;
+	            		cmdVersionPoll = true;
                         return true;
 	            	}
                     default: {
@@ -1082,7 +1082,7 @@ struct OrestesOneModule : Module {
 		return false;
 	}
 
-	void midiResendFeedback() {
+	void resendFeedback() {
 		for (int i = 0; i < MAX_CHANNELS; i++) {
 			lastValueOut[i] = -1;
 			nprns[i].resetValue();
@@ -1104,7 +1104,7 @@ struct OrestesOneModule : Module {
 		learningId = -1;
 		nprns[id].reset();
 		midiOptions[id] = 0;
-		midiParam[id].reset();
+		rackParam[id].reset();
 		if (!midiOnly) {
 			textLabel[id] = "";
 			APP->engine->updateParamHandle(&paramHandles[id], -1, 0, true);
@@ -1119,7 +1119,7 @@ struct OrestesOneModule : Module {
 			nprns[id].reset();
 			textLabel[id] = "";
 			midiOptions[id] = 0;
-			midiParam[id].reset();
+			rackParam[id].reset();
 			APP->engine->updateParamHandle(&paramHandles[id], -1, 0, true);
 			refreshParamHandleText(id);
 		}
@@ -1137,7 +1137,7 @@ struct OrestesOneModule : Module {
 			nprns[id].reset();
 			textLabel[id] = "";
 			midiOptions[id] = 0;
-			midiParam[id].reset();
+			rackParam[id].reset();
 			APP->engine->updateParamHandle_NoLock(&paramHandles[id], -1, 0, true);
 			refreshParamHandleText(id);
 		}
@@ -1178,11 +1178,11 @@ struct OrestesOneModule : Module {
 			nprns[learningId].nprnMode = nprns[learningId - 1].nprnMode;
 			nprns[learningId].set14bit(true);
 			midiOptions[learningId] = midiOptions[learningId - 1];
-			midiParam[learningId].setSlew(midiParam[learningId - 1].getSlew());
-			midiParam[learningId].setMin(midiParam[learningId - 1].getMin());
-			midiParam[learningId].setMax(midiParam[learningId - 1].getMax());
-			midiParam[learningId].clockMode = midiParam[learningId - 1].clockMode;
-			midiParam[learningId].clockSource = midiParam[learningId - 1].clockSource;
+			rackParam[learningId].setSlew(rackParam[learningId - 1].getSlew());
+			rackParam[learningId].setMin(rackParam[learningId - 1].getMin());
+			rackParam[learningId].setMax(rackParam[learningId - 1].getMax());
+			rackParam[learningId].clockMode = rackParam[learningId - 1].clockMode;
+			rackParam[learningId].clockSource = rackParam[learningId - 1].clockSource;
 		}
 		textLabel[learningId] = "";
 
@@ -1232,7 +1232,7 @@ struct OrestesOneModule : Module {
 
 	void learnParam(int id, int64_t moduleId, int paramId, bool resetMidiSettings = true) {
 		APP->engine->updateParamHandle(&paramHandles[id], moduleId, paramId, true);
-		midiParam[id].reset(resetMidiSettings);
+		rackParam[id].reset(resetMidiSettings);
 		learnedParam = true;
 		commitLearn();
 		updateMapLen();
@@ -1240,7 +1240,7 @@ struct OrestesOneModule : Module {
 
 	void learnParamAutomap(int id, int64_t moduleId, int paramId) {
 		APP->engine->updateParamHandle(&paramHandles[id], moduleId, paramId, true);
-		midiParam[id].reset(true);
+		rackParam[id].reset(true);
 		learnedParam = true;
 		if (id <= MAX_NPRN_ID) {
 			learnedNprn = true;
@@ -1367,9 +1367,9 @@ struct OrestesOneModule : Module {
 			p.nprnMode = nprns[i].nprnMode;
 			p.label = textLabel[i];
 			p.midiOptions = midiOptions[i];
-			p.slew = midiParam[i].getSlew();
-			p.min = midiParam[i].getMin();
-			p.max = midiParam[i].getMax();
+			p.slew = rackParam[i].getSlew();
+			p.min = rackParam[i].getMin();
+			p.max = rackParam[i].getMax();
 			m.paramMap.push_back(p);
 		}
 
@@ -1425,9 +1425,9 @@ struct OrestesOneModule : Module {
                 p.nprnMode = nprns[i].nprnMode;
                 p.label = textLabel[i];
                 p.midiOptions = midiOptions[i];
-                p.slew = midiParam[i].getSlew();
-                p.min = midiParam[i].getMin();
-                p.max = midiParam[i].getMax();
+                p.slew = rackParam[i].getSlew();
+                p.min = rackParam[i].getMin();
+                p.max = rackParam[i].getMax();
                 p.moduleId = paramHandles[i].moduleId;
                 rackMapping.paramMap.push_back(p);    
             }
@@ -1457,7 +1457,7 @@ struct OrestesOneModule : Module {
 
 		expMemModuleId = m->id;
 		int i = 0;
-		sendE1EndMessage = 1;
+		sendEndMessage = 1;
 		for (const MemParam& it : map->paramMap) {
 			// Skip what the library can't map safely: more slots than MAX_CHANNELS (L2), and parameters
 			// this module doesn't have (L3, e.g. after a plugin update removed some)
@@ -1469,15 +1469,15 @@ struct OrestesOneModule : Module {
 			nprns[i].set14bit(true);
 			textLabel[i] = it.label;
 			midiOptions[i] = it.midiOptions;
-			midiParam[i].setSlew(it.slew);
-			midiParam[i].setMin(it.min);
-			midiParam[i].setMax(it.max);
+			rackParam[i].setSlew(it.slew);
+			rackParam[i].setMin(it.min);
+			rackParam[i].setMax(it.max);
 			// Force next processMappings() call to process all mappings after module controls have been switched
 			lastValueOut[i] = -1;
 
-			// If this parameter is mapped to a MIDI controller, increment the sendE1EndMessage counter so
+			// If this parameter is mapped to a MIDI controller, increment the sendEndMessage counter so
 			// the process() code can figure out when it has sent all mapped parameters for the module to the E1
-		    if (nprns[i].getNprn() >= 0) sendE1EndMessage++;
+		    if (nprns[i].getNprn() >= 0) sendEndMessage++;
 
 			i++;
 		}
@@ -1506,7 +1506,7 @@ struct OrestesOneModule : Module {
 		expMemModuleId = -1;
 
 		int i = 0;
-		sendE1EndMessage = 1;
+		sendEndMessage = 1;
 		for (const MemParam& it : rackMapping.paramMap) {
 			learnParam(i,it.moduleId, it.paramId);
 			nprns[i].setNprn(it.nprn);
@@ -1514,15 +1514,15 @@ struct OrestesOneModule : Module {
 			nprns[i].set14bit(true);
 			textLabel[i] = it.label;
 			midiOptions[i] = it.midiOptions;
-			midiParam[i].setSlew(it.slew);
-			midiParam[i].setMin(it.min);
-			midiParam[i].setMax(it.max);
+			rackParam[i].setSlew(it.slew);
+			rackParam[i].setMin(it.min);
+			rackParam[i].setMax(it.max);
 			// Force next processMappings() call to process all mappings after module controls have been switched
 			lastValueOut[i] = -1;
 
-			// If this parameter is mapped to a MIDI controller, increment the sendE1EndMessage counter so
+			// If this parameter is mapped to a MIDI controller, increment the sendEndMessage counter so
 			// the process() code can figure out when it has sent all mapped parameters for the module to the E1
-		    if (nprns[i].getNprn() >= 0) sendE1EndMessage++;
+		    if (nprns[i].getNprn() >= 0) sendEndMessage++;
 
 			i++;
 		}
@@ -1612,11 +1612,11 @@ struct OrestesOneModule : Module {
 			json_object_set_new(mapJ, "paramId", json_integer(paramHandles[id].paramId));
 			json_object_set_new(mapJ, "label", json_string(textLabel[id].c_str()));
 			json_object_set_new(mapJ, "midiOptions", json_integer(midiOptions[id]));
-			json_object_set_new(mapJ, "slew", json_real(midiParam[id].getSlew()));
-			json_object_set_new(mapJ, "min", json_real(midiParam[id].getMin()));
-			json_object_set_new(mapJ, "max", json_real(midiParam[id].getMax()));
-			json_object_set_new(mapJ, "clockMode", json_integer((int)midiParam[id].clockMode));
-			json_object_set_new(mapJ, "clockSource", json_integer(midiParam[id].clockSource));
+			json_object_set_new(mapJ, "slew", json_real(rackParam[id].getSlew()));
+			json_object_set_new(mapJ, "min", json_real(rackParam[id].getMin()));
+			json_object_set_new(mapJ, "max", json_real(rackParam[id].getMax()));
+			json_object_set_new(mapJ, "clockMode", json_integer((int)rackParam[id].clockMode));
+			json_object_set_new(mapJ, "clockSource", json_integer(rackParam[id].clockSource));
 			json_array_append_new(mapsJ, mapJ);
 		}
 		json_object_set_new(rootJ, "maps", mapsJ);
@@ -1737,11 +1737,11 @@ struct OrestesOneModule : Module {
 					}
 				}
 				if (labelJ) textLabel[mapIndex] = jsonString(labelJ);
-				if (slewJ) midiParam[mapIndex].setSlew(json_real_value(slewJ));
-				if (minJ) midiParam[mapIndex].setMin(json_real_value(minJ));
-				if (maxJ) midiParam[mapIndex].setMax(json_real_value(maxJ));
-				if (clockModeJ) midiParam[mapIndex].clockMode = (RackParam::CLOCKMODE)json_integer_value(clockModeJ);
-				if (clockSourceJ) midiParam[mapIndex].clockSource = json_integer_value(clockSourceJ);
+				if (slewJ) rackParam[mapIndex].setSlew(json_real_value(slewJ));
+				if (minJ) rackParam[mapIndex].setMin(json_real_value(minJ));
+				if (maxJ) rackParam[mapIndex].setMax(json_real_value(maxJ));
+				if (clockModeJ) rackParam[mapIndex].clockMode = (RackParam::CLOCKMODE)json_integer_value(clockModeJ);
+				if (clockSourceJ) rackParam[mapIndex].clockSource = json_integer_value(clockSourceJ);
 			}
 		}
 

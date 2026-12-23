@@ -9,7 +9,7 @@ static int registered = (persistence::registerPersistenceTests<RSBATechModules::
 
 struct OrestesParityTraits {
 	using M = RSBATechModules::OrestesOne::OrestesOneModule;
-	static RSBATechModules::RackParam& param(M* m, int id) { return m->midiParam[id]; }
+	static RSBATechModules::RackParam& param(M* m, int id) { return m->rackParam[id]; }
 	static bool receive(M* m, int nprn, int value) {
 		return m->midiProcessMessage(orestes_protocol::sysex({0x00, nprn >> 7, nprn & 0x7F, value >> 7, value & 0x7F}));
 	}

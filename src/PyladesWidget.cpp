@@ -372,25 +372,25 @@ struct PyladesWidget : ThemedModuleWidget<PyladesModule>, ParamWidgetContextExte
 			}
 
 			// MEM
-			if (module->oscProcessPrev || expMemPrevTrigger.process(module->params[PyladesModule::PARAM_PREV].getValue())) {
-			    module->oscProcessPrev = false;
+			if (module->cmdPrev || expMemPrevTrigger.process(module->params[PyladesModule::PARAM_PREV].getValue())) {
+			    module->cmdPrev = false;
 				expMemPrevModule();
 			}
-			if (module->oscProcessNext || expMemNextTrigger.process(module->params[PyladesModule::PARAM_NEXT].getValue())) {
-			    module->oscProcessNext = false;
+			if (module->cmdNext || expMemNextTrigger.process(module->params[PyladesModule::PARAM_NEXT].getValue())) {
+			    module->cmdNext = false;
 				expMemNextModule();
 			}
-			if (module->oscProcessSelect) {
-			    module->oscProcessSelect = false;
-			    expMemSelectModule(module->oscSelectedModulePos);
-			    module->oscSelectedModulePos = Vec(0,0);
+			if (module->cmdSelect) {
+			    module->cmdSelect = false;
+			    expMemSelectModule(module->selectedModulePos);
+			    module->selectedModulePos = Vec(0,0);
 			}
-			if (module->oscProcessApply || expMemParamTrigger.process(module->params[PyladesModule::PARAM_APPLY].getValue())) {
-				module->oscProcessApply = false;
+			if (module->cmdApply || expMemParamTrigger.process(module->params[PyladesModule::PARAM_APPLY].getValue())) {
+				module->cmdApply = false;
 				enableLearn(LEARN_MODE::MEM);
 			}
-			if (module->oscProcessApplyRackMapping) {
-				module->oscProcessApplyRackMapping = false;
+			if (module->cmdApplyRackMapping) {
+				module->cmdApplyRackMapping = false;
 				module->expMemApplyRackMapping();
 			}
 			module->lights[PyladesModule::LIGHT_APPLY].setBrightness(learnMode == LEARN_MODE::MEM);
@@ -995,7 +995,7 @@ struct PyladesWidget : ThemedModuleWidget<PyladesModule>, ParamWidgetContextExte
 		menu->addChild(new MenuSeparator());
 		menu->addChild(createSubmenuItem("Preset load", "",
 			[=](Menu* menu) {
-				menu->addChild(createBoolPtrMenuItem("Ignore OSC devices", "", &module->oscIgnoreDevices));
+				menu->addChild(createBoolPtrMenuItem("Ignore OSC devices", "", &module->midiIgnoreDevices));
 				menu->addChild(createBoolPtrMenuItem("Clear mapping slots", "", &module->clearMapsOnLoad));
 			}
 		));
@@ -1024,8 +1024,8 @@ struct PyladesWidget : ThemedModuleWidget<PyladesModule>, ParamWidgetContextExte
 		));
 		menu->addChild(createSubmenuItem("Re-send OSC feedback", "",
 			[=](Menu* menu) {
-				menu->addChild(createMenuItem("Now", "", [=]() { module->oscResendFeedback(); }));
-				menu->addChild(createBoolPtrMenuItem("Periodically", "", &module->oscResendPeriodically));
+				menu->addChild(createMenuItem("Now", "", [=]() { module->resendFeedback(); }));
+				menu->addChild(createBoolPtrMenuItem("Periodically", "", &module->midiResendPeriodically));
 			}
 		));
 	

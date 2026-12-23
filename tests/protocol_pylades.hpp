@@ -43,24 +43,24 @@ TEST("Pylades protocol: /fader sets the received value") {
 TEST("Pylades protocol: TouchOSC commands set the matching request") {
 	Fixture x;
 	CHECK(x.m->processOscMessage(msg("/pylades/next")));
-	CHECK(x.m->oscProcessNext);
+	CHECK(x.m->cmdNext);
 	CHECK(x.m->processOscMessage(msg("/pylades/prev")));
-	CHECK(x.m->oscProcessPrev);
+	CHECK(x.m->cmdPrev);
 	CHECK(x.m->processOscMessage(msg("/pylades/listmodules")));
-	CHECK(x.m->oscProcessListMappedModules);
+	CHECK(x.m->cmdListMappedModules);
 	OscMessage reset = msg("/pylades/resetparam");
 	reset.addIntArg(299);
 	CHECK(x.m->processOscMessage(reset));
-	CHECK(x.m->oscProcessResetParameter);
-	CHECK_EQ(x.m->oscProcessResetParameterNPRN, 299);
+	CHECK(x.m->cmdResetParameter);
+	CHECK_EQ(x.m->cmdResetParameterNPRN, 299);
 	CHECK(x.m->processOscMessage(msg("/pylades/resend")));
-	CHECK(x.m->oscProcessResendOSCFeedback);
+	CHECK(x.m->cmdResendFeedback);
 	CHECK(x.m->processOscMessage(msg("/pylades/apply/modulemapping")));
-	CHECK(x.m->oscProcessApply);
+	CHECK(x.m->cmdApply);
 	CHECK(x.m->processOscMessage(msg("/pylades/apply/rackmapping")));
-	CHECK(x.m->oscProcessApplyRackMapping);
+	CHECK(x.m->cmdApplyRackMapping);
 	CHECK(x.m->processOscMessage(msg("/pylades/version")));
-	CHECK(x.m->oscVersionPoll);
+	CHECK(x.m->cmdVersionPoll);
 	CHECK(!x.m->processOscMessage(msg("/pylades/unknown")));
 }
 
@@ -70,9 +70,9 @@ TEST("Pylades protocol: /pylades/select carries the module position as y then x 
 	m.addFloatArg(38380.f);
 	m.addFloatArg(1515.f);
 	CHECK(x.m->processOscMessage(m));
-	CHECK(x.m->oscProcessSelect);
-	CHECK_EQ(x.m->oscSelectedModulePos.x, 1515.f);
-	CHECK_EQ(x.m->oscSelectedModulePos.y, 38380.f);
+	CHECK(x.m->cmdSelect);
+	CHECK_EQ(x.m->selectedModulePos.x, 1515.f);
+	CHECK_EQ(x.m->selectedModulePos.y, 38380.f);
 }
 
 // Regression test. The bug it caught: R5: processOscMessage() uses the NRPN from the message as an index into
