@@ -55,18 +55,15 @@ struct MemParam {
 	int64_t moduleId = -1; // Only used for storing rack mapping parameters
 };
 
+/** One module's mapping. Holds its parameters by value, so copies are safe (M4). */
 struct MemModule {
 	std::string pluginName;
 	std::string moduleName;
-	bool autoMapped;
-	std::list<MemParam*> paramMap;
+	bool autoMapped = false;
+	std::list<MemParam> paramMap;
 	std::array<std::string, MAX_PAGES> pageLabels = {"", "", "", "", "", ""};
-	~MemModule() {
-		for (auto it : paramMap) delete it;
-	}
 	void reset() {
-		for (auto it : paramMap) delete it;
-		paramMap.clear();	
+		paramMap.clear();
 		for (auto& it : pageLabels) it.clear();
 	}
 

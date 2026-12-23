@@ -21,8 +21,8 @@ TEST("MemModule: page labels start empty") {
 
 TEST("MemModule: reset() empties the param map") {
 	MemModule m;
-	m.paramMap.push_back(new MemParam);
-	m.paramMap.push_back(new MemParam);
+	m.paramMap.push_back(MemParam());
+	m.paramMap.push_back(MemParam());
 
 	m.reset();
 	CHECK(m.paramMap.empty());

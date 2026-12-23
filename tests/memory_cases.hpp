@@ -131,7 +131,7 @@ struct Cases {
 		long before = heapInUse();
 		for (int i = 0; i < 20000; i++) m->expMemSave("Fundamental", "VCO", false);
 		long leaked = heapInUse() - before;
-		CHECK_EQ(m->midiMap.size(), (size_t)0);
+		CHECK_EQ(m->library->entries.size(), (size_t)0);
 		if (leaked > 512 * 1024)
 			test::fail(__FILE__, __LINE__, "20000 saves with nothing mapped leaked " + std::to_string(leaked / 1024) + " KB");
 	}
@@ -145,12 +145,12 @@ struct Cases {
 		m->learnParam(1, vco.module->id, 1);
 		m->learnParam(2, lfo.module->id, 3);
 		m->expMemSave("PluginA", "VCO", false);
-		auto it = m->midiMap.find(std::make_pair(std::string("PluginA"), std::string("VCO")));
-		CHECK(it != m->midiMap.end());
-		if (it != m->midiMap.end()) {
-			CHECK_EQ(it->second->paramMap.size(), (size_t)2);
-			CHECK_EQ(it->second->moduleName, std::string("VCO"));
-			CHECK_EQ(it->second->pluginName, std::string("PluginA"));
+		const RSBATechModules::MemModule* e = m->library->find("PluginA", "VCO");
+		CHECK(e != nullptr);
+		if (e) {
+			CHECK_EQ(e->paramMap.size(), (size_t)2);
+			CHECK_EQ(e->moduleName, std::string("VCO"));
+			CHECK_EQ(e->pluginName, std::string("PluginA"));
 		}
 		delete m; // before the dummies: it holds ParamHandles on them
 	}

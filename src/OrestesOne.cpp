@@ -1,6 +1,7 @@
 #include "plugin.hpp"
 #include "OrestesOne.hpp"
 #include "MapModuleBase.hpp"
+#include "mapping/MappingLibrary.hpp"
 #include "components/MenuLabelEx.hpp"
 #include "components/SubMenuSlider.hpp"
 #include "components/MidiWidget.hpp"
@@ -454,7 +455,7 @@ struct OrestesOneModule : Module {
 	bool autosaveMappingLibrary = true;
 
 	/** Internal module midiMap. Not saved to module Json. */
-	std::map<std::pair<std::string, std::string>, MemModule*> midiMap;
+	std::shared_ptr<MappingLibrary> library = std::make_shared<MappingLibrary>();
 
 	/** [Stored to JSON] 
 	 * Stores rack-level mapping e.g. for Patchmaster mappings
@@ -544,10 +545,7 @@ struct OrestesOneModule : Module {
 	}
 
 	void resetMap() {
-		for (auto it : midiMap) {
-			delete it.second;
-		}
-		midiMap.clear();
+		library->entries.clear();
 	}
 
 	void onSampleRateChange() override {
@@ -1400,7 +1398,7 @@ struct OrestesOneModule : Module {
 	}
 
 	void expMemSave(std::string pluginSlug, std::string moduleSlug, bool autoMapped) {
-		MemModule* m = new MemModule;
+		MemModule m;
 		Module* module = NULL;
 		bool hasParameters = false;
 		for (size_t i = 0; i < MAX_CHANNELS; i++) {
@@ -1408,46 +1406,35 @@ struct OrestesOneModule : Module {
 			if (paramHandles[i].module->model->plugin->slug != pluginSlug || paramHandles[i].module->model->slug != moduleSlug) continue;
 			hasParameters = true;
 			module = paramHandles[i].module;
-			MemParam* p = new MemParam;
-			p->paramId = paramHandles[i].paramId;
-			p->nprn = nprns[i].getNprn();
-			p->nprnMode = nprns[i].nprnMode;
-			p->label = textLabel[i];
-			p->midiOptions = midiOptions[i];
-			p->slew = midiParam[i].getSlew();
-			p->min = midiParam[i].getMin();
-			p->max = midiParam[i].getMax();
-			m->paramMap.push_back(p);
+			MemParam p;
+			p.paramId = paramHandles[i].paramId;
+			p.nprn = nprns[i].getNprn();
+			p.nprnMode = nprns[i].nprnMode;
+			p.label = textLabel[i];
+			p.midiOptions = midiOptions[i];
+			p.slew = midiParam[i].getSlew();
+			p.min = midiParam[i].getMin();
+			p.max = midiParam[i].getMax();
+			m.paramMap.push_back(p);
 		}
 
 		if (!hasParameters) {
-			delete m;
 			return; // No mapped parameters, so do not add to map
 		}
 
-		m->pluginName = module->model->plugin->name;
-		m->moduleName = module->model->name;
-		m->autoMapped = autoMapped; // Manually saving module map, so assume is no longer considered auto-mapped
+		m.pluginName = module->model->plugin->name;
+		m.moduleName = module->model->name;
+		m.autoMapped = autoMapped; // Manually saving module map, so assume is no longer considered auto-mapped
         for (size_t i = 0; i < MAX_PAGES; i++) {
-            m->pageLabels[i] = pageLabels[i];   
+            m.pageLabels[i] = pageLabels[i];   
         }
-		auto p = std::pair<std::string, std::string>(pluginSlug, moduleSlug);
-		auto it = midiMap.find(p);
-		if (it != midiMap.end()) {
-			delete it->second;
-		}
-
-		(midiMap)[p] = m;
+		library->entries[MappingKey(pluginSlug, moduleSlug)] = m;
 	}
 
 	void expMemDelete(std::string pluginSlug, std::string moduleSlug) {
 		json_t* currentStateJ = toJson();
 
-		auto p = std::pair<std::string, std::string>(pluginSlug, moduleSlug);
-		auto it = midiMap.find(p);
-		if (it != midiMap.end()) {
-			delete it->second;
-			midiMap.erase(p);
+		if (library->entries.erase(MappingKey(pluginSlug, moduleSlug))) {
 
 			// history::ModuleChange
 			history::ModuleChange* h = new history::ModuleChange;
@@ -1463,16 +1450,7 @@ struct OrestesOneModule : Module {
 	void expMemPluginDelete(std::string pluginSlug) {
 		json_t* currentStateJ = toJson();
 
-		// From: https://stackoverflow.com/a/4600592
-		auto itr = midiMap.begin();
-		while (itr != midiMap.end()) {
-		    if (itr->first.first == pluginSlug) {
-		    	delete itr->second;
-		       	itr = midiMap.erase(itr);
-		    } else {
-		       ++itr;
-		    }
-		}
+		library->erasePlugin(pluginSlug);
 
 		// history::ModuleChange
 		history::ModuleChange* h = new history::ModuleChange;
@@ -1507,16 +1485,16 @@ struct OrestesOneModule : Module {
 		rackMapping.reset();
 		for (size_t i = 0; i < MAX_CHANNELS; i++) {
 			if (nprns[i].getNprn() >= 0 || paramHandles[i].moduleId >= 0) {
-                MemParam* p = new MemParam;
-                p->paramId = paramHandles[i].paramId;
-                p->nprn = nprns[i].getNprn();
-                p->nprnMode = nprns[i].nprnMode;
-                p->label = textLabel[i];
-                p->midiOptions = midiOptions[i];
-                p->slew = midiParam[i].getSlew();
-                p->min = midiParam[i].getMin();
-                p->max = midiParam[i].getMax();
-                p->moduleId = paramHandles[i].moduleId;
+                MemParam p;
+                p.paramId = paramHandles[i].paramId;
+                p.nprn = nprns[i].getNprn();
+                p.nprnMode = nprns[i].nprnMode;
+                p.label = textLabel[i];
+                p.midiOptions = midiOptions[i];
+                p.slew = midiParam[i].getSlew();
+                p.min = midiParam[i].getMin();
+                p.max = midiParam[i].getMax();
+                p.moduleId = paramHandles[i].moduleId;
                 rackMapping.paramMap.push_back(p);    
             }
 		}
@@ -1528,16 +1506,14 @@ struct OrestesOneModule : Module {
 
 	void expMemApply(Module* m, math::Vec pos = Vec(0,0)) {
 		if (!m) return;
-		auto p = std::pair<std::string, std::string>(m->model->plugin->slug, m->model->slug);
-		auto it = midiMap.find(p);
-		if (it == midiMap.end()) return;
-		MemModule* map = it->second;
+		const MemModule* map = library->find(m->model->plugin->slug, m->model->slug);
+		if (!map) return;
 
         // Send message to E1 to prep for new mappings before new values sent
         int maxNprnId = 0;
-        for (MemParam* it : map->paramMap) {
-        	if (validNprn(it->nprn) > maxNprnId) {
-        		maxNprnId = it->nprn;
+        for (const MemParam& it : map->paramMap) {
+        	if (validNprn(it.nprn) > maxNprnId) {
+        		maxNprnId = it.nprn;
         	}
         }
 		changeE1Module(m->model->getFullName(), pos.y, pos.x, maxNprnId, map->pageLabels);
@@ -1549,20 +1525,20 @@ struct OrestesOneModule : Module {
 		expMemModuleId = m->id;
 		int i = 0;
 		sendE1EndMessage = 1;
-		for (MemParam* it : map->paramMap) {
+		for (const MemParam& it : map->paramMap) {
 			// Skip what the library can't map safely: more slots than MAX_CHANNELS (L2), and parameters
 			// this module doesn't have (L3, e.g. after a plugin update removed some)
 			if (i >= MAX_CHANNELS) break;
-			if (it->paramId < 0 || it->paramId >= (int)m->params.size()) continue;
-			learnParam(i, m->id, it->paramId);
-			nprns[i].setNprn(validNprn(it->nprn));
-			nprns[i].nprnMode = it->nprnMode;
+			if (it.paramId < 0 || it.paramId >= (int)m->params.size()) continue;
+			learnParam(i, m->id, it.paramId);
+			nprns[i].setNprn(validNprn(it.nprn));
+			nprns[i].nprnMode = it.nprnMode;
 			nprns[i].set14bit(true);
-			textLabel[i] = it->label;
-			midiOptions[i] = it->midiOptions;
-			midiParam[i].setSlew(it->slew);
-			midiParam[i].setMin(it->min);
-			midiParam[i].setMax(it->max);
+			textLabel[i] = it.label;
+			midiOptions[i] = it.midiOptions;
+			midiParam[i].setSlew(it.slew);
+			midiParam[i].setMin(it.min);
+			midiParam[i].setMax(it.max);
 			// Force next processMappings() call to process all mappings after module controls have been switched
 			lastValueOut[i] = -1;
 
@@ -1586,9 +1562,9 @@ struct OrestesOneModule : Module {
 
 		// Send message to E1 to prep for new rack mappings before new values sent
         int maxNprnId = 0;
-        for (MemParam* it : rackMapping.paramMap) {
-        	if (it->nprn > maxNprnId) {
-        		maxNprnId = it->nprn;
+        for (const MemParam& it : rackMapping.paramMap) {
+        	if (it.nprn > maxNprnId) {
+        		maxNprnId = it.nprn;
         	}
         }
 		changeE1Module("Rack Mapping", 0, 0, maxNprnId, rackMapping.pageLabels);
@@ -1599,16 +1575,16 @@ struct OrestesOneModule : Module {
 
 		int i = 0;
 		sendE1EndMessage = 1;
-		for (MemParam* it : rackMapping.paramMap) {
-			learnParam(i,it->moduleId, it->paramId);
-			nprns[i].setNprn(it->nprn);
-			nprns[i].nprnMode = it->nprnMode;
+		for (const MemParam& it : rackMapping.paramMap) {
+			learnParam(i,it.moduleId, it.paramId);
+			nprns[i].setNprn(it.nprn);
+			nprns[i].nprnMode = it.nprnMode;
 			nprns[i].set14bit(true);
-			textLabel[i] = it->label;
-			midiOptions[i] = it->midiOptions;
-			midiParam[i].setSlew(it->slew);
-			midiParam[i].setMin(it->min);
-			midiParam[i].setMax(it->max);
+			textLabel[i] = it.label;
+			midiOptions[i] = it.midiOptions;
+			midiParam[i].setSlew(it.slew);
+			midiParam[i].setMin(it.min);
+			midiParam[i].setMax(it.max);
 			// Force next processMappings() call to process all mappings after module controls have been switched
 			lastValueOut[i] = -1;
 
@@ -1648,47 +1624,8 @@ struct OrestesOneModule : Module {
 	}
 
 	void exportPluginMidiMap_action(char* path, std::string pluginSlug) {
-
 		// DEBUG("Exporting midimaps for plugin %s to file %s", pluginSlug.c_str(), path);
-
-		json_t* rootJ = json_object();
-		DEFER({
-			json_decref(rootJ);
-		});
-
-		json_object_set_new(rootJ, "plugin", json_string(this->model->plugin->slug.c_str()));
-		json_t* dataJ = json_object();
-
-		// Get map of all mapped modules for this plugin
-		std::map<std::pair<std::string, std::string>, MemModule*> pluginMap;
-
-		pluginMap.clear();
-		for (auto it : midiMap) {
-			if (it.first.first == pluginSlug)
-				pluginMap[it.first] = it.second;
-		}
-
-		json_t* midiMapJ = midiMapToJsonArray(pluginMap);
-
-		json_object_set_new(dataJ, "midiMap", midiMapJ);
-		json_object_set_new(rootJ, "data", dataJ);
-
-		// Write to json file
-		FILE* file = fopen(path, "w");		
-		if (!file) {
-			WARN("Could not create file %s", path);
-			return;
-		}
-		DEFER({
-			fclose(file);
-		});
-
-		if (json_dumpf(rootJ, file, JSON_INDENT(4)) < 0) {
-			std::string message = string::f("File could not be written to %s", path);
-			osdialog_message(OSDIALOG_ERROR, OSDIALOG_OK, message.c_str());
-			return;
-		}
-
+		library->writeFile(path, pluginSlug, JSON_INDENT(4));
 	}
 
 	bool expMemTest(Module* m) {
@@ -1696,10 +1633,7 @@ struct OrestesOneModule : Module {
 		return findModuleInMidiMap(m->model->plugin->slug, m->model->slug);
 	}
 	bool findModuleInMidiMap(std::string pluginSlug, std::string moduleSlug) {
-		auto p = std::pair<std::string, std::string>(pluginSlug, moduleSlug);
-		auto it = midiMap.find(p);
-		if (it == midiMap.end()) return false;
-		return true;
+		return library->find(pluginSlug, moduleSlug) != nullptr;
 	}
 
 	/**
@@ -1769,18 +1703,18 @@ struct OrestesOneModule : Module {
 
 		json_t* rackMappingJJ = json_object();		
 		json_t* paramMapJ = json_array();
-		for (auto p : rackMapping.paramMap) {
-            if (p->paramId >= 0 && p->nprn >= 0 && p->nprn <= MAX_NPRN_ID && p->moduleId > 0) {
+		for (const MemParam& p : rackMapping.paramMap) {
+            if (p.paramId >= 0 && p.nprn >= 0 && p.nprn <= MAX_NPRN_ID && p.moduleId > 0) {
                 json_t* paramMapJJ = json_object();
-                json_object_set_new(paramMapJJ, "paramId", json_integer(p->paramId));
-                json_object_set_new(paramMapJJ, "nprn", json_integer(p->nprn));
-                json_object_set_new(paramMapJJ, "nprnMode", json_integer((int)p->nprnMode));
-                json_object_set_new(paramMapJJ, "label", json_string(p->label.c_str()));
-                json_object_set_new(paramMapJJ, "midiOptions", json_integer(p->midiOptions));
-                json_object_set_new(paramMapJJ, "slew", json_real(p->slew));
-                json_object_set_new(paramMapJJ, "min", json_real(p->min));
-                json_object_set_new(paramMapJJ, "max", json_real(p->max));
-                json_object_set_new(paramMapJJ, "moduleId", json_integer(p->moduleId));
+                json_object_set_new(paramMapJJ, "paramId", json_integer(p.paramId));
+                json_object_set_new(paramMapJJ, "nprn", json_integer(p.nprn));
+                json_object_set_new(paramMapJJ, "nprnMode", json_integer((int)p.nprnMode));
+                json_object_set_new(paramMapJJ, "label", json_string(p.label.c_str()));
+                json_object_set_new(paramMapJJ, "midiOptions", json_integer(p.midiOptions));
+                json_object_set_new(paramMapJJ, "slew", json_real(p.slew));
+                json_object_set_new(paramMapJJ, "min", json_real(p.min));
+                json_object_set_new(paramMapJJ, "max", json_real(p.max));
+                json_object_set_new(paramMapJJ, "moduleId", json_integer(p.moduleId));
                 json_array_append_new(paramMapJ, paramMapJJ);
             }
 			
@@ -1800,40 +1734,6 @@ struct OrestesOneModule : Module {
 		json_object_set_new(rootJ, "autosaveMidiMapLibrary", json_boolean(autosaveMappingLibrary));
 
 		return rootJ;
-	}
-
-	json_t* midiMapToJsonArray(std::map<std::pair<std::string, std::string>, MemModule*>& aMidiMap) {
-		json_t* midiMapJ = json_array();
-		for (auto it : aMidiMap) {
-			json_t* midiMapJJ = json_object();
-			json_object_set_new(midiMapJJ, "ps", json_string(it.first.first.c_str())); // pluginSlug
-			json_object_set_new(midiMapJJ, "ms", json_string(it.first.second.c_str())); // moduleSlug
-			auto a = it.second;
-			json_object_set_new(midiMapJJ, "am", json_boolean(a->autoMapped)); // autoMapped
-			json_object_set_new(midiMapJJ, "pn", json_string(a->pluginName.c_str())); // pluginName
-			json_object_set_new(midiMapJJ, "mn", json_string(a->moduleName.c_str())); // moduleName
-			json_t* paramMapJ = json_array();
-			for (auto p : a->paramMap) {
-				json_t* paramMapJJ = json_object();
-				json_object_set_new(paramMapJJ, "p", json_integer(p->paramId));
-				json_object_set_new(paramMapJJ, "n", json_integer(p->nprn));
-				json_object_set_new(paramMapJJ, "nm", json_integer((int)p->nprnMode));
-				json_object_set_new(paramMapJJ, "l", json_string(p->label.c_str()));
-				json_object_set_new(paramMapJJ, "o", json_integer(p->midiOptions));
-				json_object_set_new(paramMapJJ, "s", json_real(p->slew));
-				json_object_set_new(paramMapJJ, "m", json_real(p->min));
-				json_object_set_new(paramMapJJ, "x", json_real(p->max));
-				json_array_append_new(paramMapJ, paramMapJJ);
-			}
-			json_object_set_new(midiMapJJ, "pm", paramMapJ); // paramMap
-            json_t* pageLabelsJ = json_array();
-            for (int page = 0; page < MAX_PAGES; page++) {
-                json_array_append_new(pageLabelsJ, json_string(a->pageLabels[page].c_str()));
-            }
-            json_object_set_new(midiMapJJ, "pl", pageLabelsJ);
-			json_array_append_new(midiMapJ, midiMapJJ);
-		}
-		return midiMapJ;
 	}
 
 	void dataFromJson(json_t* rootJ) override {
@@ -1953,20 +1853,20 @@ struct OrestesOneModule : Module {
 			size_t j;
 			json_t* paramMapJJ;
 			json_array_foreach(paramMapJ, j, paramMapJJ) {
-				MemParam* p = new MemParam;
-				p->paramId = json_integer_value(json_object_get(paramMapJJ, "paramId"));
-                p->moduleId = json_integer_value(json_object_get(paramMapJJ, "moduleId"));
-                p->nprn = json_integer_value(json_object_get(paramMapJJ, "nprn"));
-                if (p->nprn >= 0 && p->nprn <= MAX_NPRN_ID && p->paramId >= 0 && p->moduleId > 0) {
-                    p->nprnMode = (NPRNMODE)json_integer_value(json_object_get(paramMapJJ, "nprnMode"));
-                    p->label = jsonString(json_object_get(paramMapJJ, "label"));
-                    p->midiOptions = json_integer_value(json_object_get(paramMapJJ, "midiOptions"));
+				MemParam p;
+				p.paramId = json_integer_value(json_object_get(paramMapJJ, "paramId"));
+                p.moduleId = json_integer_value(json_object_get(paramMapJJ, "moduleId"));
+                p.nprn = json_integer_value(json_object_get(paramMapJJ, "nprn"));
+                if (p.nprn >= 0 && p.nprn <= MAX_NPRN_ID && p.paramId >= 0 && p.moduleId > 0) {
+                    p.nprnMode = (NPRNMODE)json_integer_value(json_object_get(paramMapJJ, "nprnMode"));
+                    p.label = jsonString(json_object_get(paramMapJJ, "label"));
+                    p.midiOptions = json_integer_value(json_object_get(paramMapJJ, "midiOptions"));
                     json_t* slewJ = json_object_get(paramMapJJ, "slew");
-                    if (slewJ) p->slew = json_real_value(slewJ);
+                    if (slewJ) p.slew = json_real_value(slewJ);
                     json_t* minJ = json_object_get(paramMapJJ, "min");
-                    if (minJ) p->min = json_real_value(minJ);
+                    if (minJ) p.min = json_real_value(minJ);
                     json_t* maxJ = json_object_get(paramMapJJ, "max");
-                    if (maxJ) p->max = json_real_value(maxJ);
+                    if (maxJ) p.max = json_real_value(maxJ);
                     rackMapping.paramMap.push_back(p);
                 }
 				
@@ -2046,186 +1946,34 @@ struct OrestesOneModule : Module {
 			return false;
 		}
 		
-		FILE* file = fopen(factoryLibraryFilename.c_str(), "r");
-		if (!file) {
-			WARN("Could not load factory library file %s, skipping", factoryLibraryFilename.c_str());
-			return false;
-		}
-		DEFER({
-			fclose(file);
-		});
-
-		json_error_t error;
-		json_t* libraryJ = json_loadf(file, 0, &error);
-		DEFER({
-			json_decref(libraryJ);
-		});
-
-		if (!libraryJ) {
-			WARN("Factory library file is not a valid JSON file. Parsing error at %s %d:%d %s, skipping", error.source, error.line, error.column, error.text);
-			return false;
-		}
-	
-		if (loadMidiMapFromLibrary(libraryJ)) {
-            INFO("Loaded factory library file %s", factoryLibraryFilename.c_str());
+		if (library->readFile(factoryLibraryFilename)) {
+			INFO("Loaded factory library file %s", factoryLibraryFilename.c_str());
 			return true;
-		} else {
-			return false;
 		}
-
-
+		return false;
 	}
-
 
 	bool readMappingLibraryFile(std::string filename) {
-
-		// DEBUG ("Reading mapping library file at %s", filename.c_str());
-		FILE* file = fopen(filename.c_str(), "r");
-		if (!file) {
-			WARN("Could not load mapping library file %s", filename.c_str());
-			return false;
-		}
-		DEFER({
-			fclose(file);
-		});
-
-		json_error_t error;
-		json_t* libraryJ = json_loadf(file, 0, &error);
-		DEFER ({
-			json_decref(libraryJ);
-		});
-
-		if (!libraryJ) {
-			WARN("File is not a valid JSON file. Parsing error at %s %d:%d %s", error.source, error.line, error.column, error.text);
-			return false;
-		}
-		return loadMidiMapFromLibrary(libraryJ);
-		
+		return library->readFile(filename);
 	}
 
 	/**
-	 * Replaces internal midiMap from selected mapping library file
-	 * 
-	 * Mutates the currentStateJ with the loaded midiMap list
+	 * Replaces the library's entries from a mapping library file's JSON
 	 */
 	bool loadMidiMapFromLibrary(json_t* libraryJ) {
-
-        json_t* pluginJ = json_object_get(libraryJ, "plugin");
-        if (!pluginJ) return false;
-
-		std::string pluginSlug = jsonString(pluginJ);
-
-		// Only handle midimap library JSON files created by OrestesOne
-		if (!(pluginSlug == this->model->plugin->slug))
-			return false;
-
-		// Get the midiMap in the imported library Json
-		json_t* dataJ = json_object_get(libraryJ, "data");
-		json_t* midiMapJ = json_object_get(dataJ, "midiMap");
-		
-		// Load libray file midiMap into internal midiMap state
-		midiMapJSONArrayToMidiMap(midiMapJ);
-
-		// DEBUG("Loaded midiMap with %d", (int)midiMap.size());
-
-		return true;
+		return library->fromJson(libraryJ);
 	}
 
-	/**
-	 * Replaces internal midiMap with contents of a midiMap JSON array
-	 */
-	void midiMapJSONArrayToMidiMap(json_t* midiMapJ) {
-
-		resetMap();
-		size_t i;
-		json_t* midiMapJJ;
-		json_array_foreach(midiMapJ, i, midiMapJJ) {
-			midiMapJSONToMidiMap(midiMapJJ);
-		}
-	}
-
+	/** Adds or replaces one library entry from its JSON */
 	void midiMapJSONToMidiMap(json_t* midiMapJJ) {
-		std::string pluginSlug = jsonString(json_object_get(midiMapJJ, "ps")); // pluginSlug
-		std::string moduleSlug = jsonString(json_object_get(midiMapJJ, "ms")); // moduleSlug
-		if (pluginSlug.empty() || moduleSlug.empty()) return;
-
-		MemModule* a = new MemModule;
-		a->pluginName = jsonString(json_object_get(midiMapJJ, "pn")); // pluginName
-		a->moduleName = jsonString(json_object_get(midiMapJJ, "mn")); // moduleName
-		json_t* autoMappedJ = json_object_get(midiMapJJ, "am"); // autoMapped
-		if (autoMappedJ) {
-			a->autoMapped = json_boolean_value(autoMappedJ);
-		} else {
-			a->autoMapped = false; // default
-		}
-		json_t* paramMapJ = json_object_get(midiMapJJ, "pm"); // paramMap
-		size_t j;
-		json_t* paramMapJJ;
-		json_array_foreach(paramMapJ, j, paramMapJJ) {
-			MemParam* p = new MemParam;
-			p->paramId = json_integer_value(json_object_get(paramMapJJ, "p")); // paramId
-			p->nprn = json_integer_value(json_object_get(paramMapJJ, "n")); // nprnId
-			p->nprnMode = (NPRNMODE)json_integer_value(json_object_get(paramMapJJ, "nm")); // nprnMode
-			p->label = jsonString(json_object_get(paramMapJJ, "l")); // label
-			p->midiOptions = json_integer_value(json_object_get(paramMapJJ, "o")); // midiOptions
-			json_t* slewJ = json_object_get(paramMapJJ, "s"); // slew
-			if (slewJ) p->slew = json_real_value(slewJ);
-			json_t* minJ = json_object_get(paramMapJJ, "m"); // min
-			if (minJ) p->min = json_real_value(minJ);
-			json_t* maxJ = json_object_get(paramMapJJ, "x"); // max
-			if (maxJ) p->max = json_real_value(maxJ);
-			a->paramMap.push_back(p);
-
-		}
-        json_t* pageLabelsJ = json_object_get(midiMapJJ, "pl");
-        if (pageLabelsJ) {
-            json_t* pageLabelJ;
-            size_t pageLabelsIndex;
-            json_array_foreach(pageLabelsJ, pageLabelsIndex, pageLabelJ) {
-                if (pageLabelsIndex >= MAX_PAGES) continue;
-                a->pageLabels[pageLabelsIndex] = jsonString(pageLabelJ);
-            }
-        }
-		midiMap[std::pair<std::string, std::string>(pluginSlug, moduleSlug)] = a;
+		library->addFromJson(midiMapJJ);
 	}
 
 	/**
 	 * Co-ordinates saving internal midimap state as a mapping library json file
 	 */
 	bool saveMappingLibraryFile(std::string filename) {
-
-		INFO ("Saving library to %s", filename.c_str());
-		json_t* rootJ = json_object();
-		DEFER({
-			json_decref(rootJ);
-		});
-
-		json_object_set_new(rootJ, "plugin", json_string(this->model->plugin->slug.c_str()));
-		json_t* dataJ = json_object();
-		json_t* midiMapJ = midiMapToJsonArray(midiMap);
-
-		json_object_set_new(dataJ, "midiMap", midiMapJ);
-		json_object_set_new(rootJ, "data", dataJ);
-
-		// Write to json file
-		FILE* file = fopen(filename.c_str(), "w");
-		if (!file) {
-			WARN("Could not open mapping library file for writing %s", filename.c_str());
-			return false;
-		}
-		DEFER({
-			fclose(file);
-		});
-
-        // Save midimap library JSON in a relatively compact form.
-        // Assume can be expanded in text editors if anyone needs to read and edit them directly.
-		if (json_dumpf(rootJ, file, 0) < 0) {
-			std::string message = string::f("File could not be written to %s", filename.c_str());
-			osdialog_message(OSDIALOG_ERROR, OSDIALOG_OK, message.c_str());
-			return false;
-		}
-
-		return true;
+		return library->writeFile(filename);
 	}
 
 	void setProcessDivision(int d) {

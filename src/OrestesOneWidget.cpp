@@ -213,7 +213,7 @@ struct MemDisplay : OrestesLedDisplay {
 	void step() override {
 		OrestesLedDisplay::step();
 		if (!module) return;
-		text = string::f("%i", (int)module->midiMap.size());
+		text = string::f("%i", (int)module->library->entries.size());
 	}
 
 	virtual void onRemove(const RemoveEvent& e) override {
@@ -701,48 +701,7 @@ struct OrestesOneWidget : ThemedModuleWidget<OrestesOneModule>, ParamWidgetConte
 	 * Entries from the imported presetJ will overwrite matching entries in the existing midiMap.	 * 
 	 */
 	int mergeMidiMapPreset_convert(json_t* importedPresetJ, bool skipPremappedModules) {
-		json_t* pluginJ = json_object_get(importedPresetJ, "plugin");
-        if (!pluginJ) return 0;
-
-		std::string pluginSlug = jsonString(pluginJ);
-		
-		// Only handle presets or midimap JSON files from RSBATechModules plugin
-		if (!(pluginSlug == module->model->plugin->slug))
-			return 0;
-
-		// Get the midiMap in the imported preset Json
-		json_t* dataJ = json_object_get(importedPresetJ, "data");
-		json_t* midiMapJ = json_object_get(dataJ, "midiMap");
-
-		// Loop over the midiMap from the imported preset JSON
-		size_t i;
-		json_t* midiMapJJ;
-		int importedModules = 0;
-		json_array_foreach(midiMapJ, i, midiMapJJ) {
-			std::string importedPluginSlug = jsonString(json_object_get(midiMapJJ, "ps"));
-			std::string importedModuleSlug = jsonString(json_object_get(midiMapJJ, "ms"));
-			if (importedPluginSlug.empty() || importedModuleSlug.empty()) continue;
-
-			// Find this mapped module in the current Orestes module midiMap
-			auto p = std::pair<std::string, std::string>(importedPluginSlug, importedModuleSlug);
-			auto it = module->midiMap.find(p);
-			if (it != module->midiMap.end()) {
-				if (skipPremappedModules) {
-					continue;
-				}
-				delete it->second;
-				module->midiMap.erase(p);
-			}
-			
-			// Add new entry to midiMap
-			module->midiMapJSONToMidiMap(midiMapJJ);
-			importedModules++;
-			
-		};
-
-		// currentStateJ* now has the updated merged midimap
-		//DEBUG("Imported mappings for %d modules", importedModules);
-		return importedModules;
+		return module->library->merge(importedPresetJ, skipPremappedModules);
 	}
 
 	void extendParamWidgetContextMenu(ParamWidget* pw, Menu* menu) override {
@@ -1068,7 +1027,7 @@ struct OrestesOneWidget : ThemedModuleWidget<OrestesOneModule>, ParamWidgetConte
 					OrestesOneModule* module;
 					std::string pluginSlug;
 					std::string moduleSlug;
-					MemModule* midimapModule;
+					const MemModule* midimapModule;
 					MidimapModuleItem() {
 						rightText = RIGHT_ARROW;
 					}
@@ -1116,9 +1075,9 @@ struct OrestesOneWidget : ThemedModuleWidget<OrestesOneModule>, ParamWidgetConte
 
 
 						std::list<std::pair<std::string, MidimapModuleItem*>> l; 
-						for (auto it : module->midiMap) {
+						for (auto& it : module->library->entries) {
 							if (it.first.first == pluginSlug) {
-								MemModule* a = it.second;
+								const MemModule* a = &it.second;
 								MidimapModuleItem* midimapModuleItem = new MidimapModuleItem;
 								if (a->autoMapped) {
 									midimapModuleItem->text = string::f("%s (A)", a->moduleName.c_str());
@@ -1150,8 +1109,8 @@ struct OrestesOneWidget : ThemedModuleWidget<OrestesOneModule>, ParamWidgetConte
 				std::map<std::string, MidimapPluginItem*> l;
 				l.clear();
 
-				for (auto it : module->midiMap) {
-					MemModule* a = it.second;
+				for (auto& it : module->library->entries) {
+					const MemModule* a = &it.second;
 					if (l.find(it.first.first) == l.end()) {
 						// Map does not already have an entry for this plugin, so add one now
 						MidimapPluginItem* midimapPluginItem = new MidimapPluginItem;

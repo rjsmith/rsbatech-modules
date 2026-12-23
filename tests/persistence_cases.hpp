@@ -61,12 +61,12 @@ inline std::string rackParamText(int nprn, const std::string& label = R"("label"
 
 template <typename M>
 json_t* libraryJson(M* m) {
-	return m->midiMapToJsonArray(m->midiMap);
+	return m->library->entriesToJson();
 }
 
 template <typename M>
 bool hasModule(M* m, const std::string& plugin, const std::string& module) {
-	return m->midiMap.count(std::make_pair(plugin, module)) > 0;
+	return m->library->find(plugin, module) != nullptr;
 }
 
 template <typename M>
@@ -86,7 +86,7 @@ struct Cases {
 		CHECK_EQ(a->rackMapping.paramMap.size(), (size_t)1);
 		CHECK_EQ(a->rackMapping.pageLabels[0], std::string("Rack"));
 		CHECK_EQ(a->midiMapLibraryFilename, lib);
-		CHECK_EQ(a->midiMap.size(), (size_t)2);
+		CHECK_EQ(a->library->entries.size(), (size_t)2);
 
 		// Saving and loading again gives the same JSON. Delete the first module before loading:
 		// Rack allows one ParamHandle per param, so a live module would keep the mapping.
@@ -146,7 +146,7 @@ struct Cases {
 		std::unique_ptr<M> a(fx.create<M>());
 		a->createMappingLibraryFromFactory();
 		CHECK(expected > 0);
-		CHECK_EQ(a->midiMap.size(), expected);
+		CHECK_EQ(a->library->entries.size(), expected);
 		CHECK_EQ(a->midiMapLibraryFilename, fx.defaultLibraryPath());
 		CHECK(rack::system::exists(fx.defaultLibraryPath()));
 	}
@@ -168,7 +168,7 @@ struct Cases {
 		std::unique_ptr<M> a(fx.create<M>());
 		CHECK(a->readMappingLibraryFile(lib));
 		CHECK(!a->readMappingLibraryFile(preset));
-		CHECK_EQ(a->midiMap.size(), (size_t)2);
+		CHECK_EQ(a->library->entries.size(), (size_t)2);
 	}
 
 	static void missingFieldsInLibraryEntry(const char* slug) {
@@ -265,8 +265,7 @@ struct Cases {
 		// toJson() for undo, removes the entry, then the menu saves the library.
 		json_t* beforeJ = a->dataToJson();
 		auto key = std::make_pair(std::string("Befaco"), std::string("Rampage"));
-		delete a->midiMap[key];
-		a->midiMap.erase(key);
+		a->library->entries.erase(key);
 		a->expMemSaveLibrary();
 
 		// Undo: Rack calls dataFromJson() with the recorded state.
