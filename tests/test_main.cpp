@@ -44,6 +44,7 @@ int main(int argc, char** argv) {
 			else {
 				knownBugs++;
 				std::printf("BUG   %s\n      %s\n", c.name, c.knownBug);
+				for (const std::string& f : test::failures()) std::printf("        %s\n", f.c_str());
 			}
 		}
 	}

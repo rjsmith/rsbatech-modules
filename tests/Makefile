@@ -21,7 +21,11 @@ endif
 TARGET := $(BUILD)/run_tests
 
 CXXFLAGS += -std=c++11 -g -O0 -Wall -Wextra -Wno-unused-parameter -Wno-vla-extension
+# Track header dependencies, so editing a header rebuilds the tests that include it.
+CXXFLAGS += -MMD -MP
 CXXFLAGS += -I$(RACK_DIR)/include -I$(RACK_DIR)/dep/include -I../src
+# Lets the module tests find presets/factory-midimap-library.json.
+CXXFLAGS += -DREPO_ROOT='"$(abspath ..)"'
 LDFLAGS += -L$(RACK_DIR) -lRack
 ifdef TSAN
 	CXXFLAGS += -fsanitize=thread
@@ -38,7 +42,8 @@ ifdef ARCH_LIN
 endif
 
 # The plugin sources under test, compiled unchanged. oscpack is only needed by the OSC tests.
-SRC_UNDER_TEST := ../src/OscController.cpp
+# OrestesOne.cpp and Pylades.cpp are #included by their test files, which need the module types.
+SRC_UNDER_TEST := ../src/OscController.cpp ../src/pluginsettings.cpp
 ifdef ARCH_WIN
 	SRC_UNDER_TEST += $(wildcard ../src/osc/oscpack/ip/win32/*.cpp)
 	LDFLAGS += -lws2_32 -lwinmm
@@ -63,7 +68,7 @@ $(TARGET): $(OBJECTS)
 	$(CXX) $(CXXFLAGS) -o $@ $^ $(LDFLAGS)
 	$(FIX_RACK_PATH)
 
-$(BUILD)/%.o: %.cpp test.hpp
+$(BUILD)/%.o: %.cpp
 	@mkdir -p $(@D)
 	$(CXX) $(CXXFLAGS) -c -o $@ $<
 
@@ -73,3 +78,5 @@ $(BUILD)/up/%.o: ../%.cpp
 
 clean:
 	rm -rf $(BUILD)
+
+-include $(OBJECTS:.o=.d)
