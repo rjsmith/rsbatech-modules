@@ -269,6 +269,14 @@ private:
 
 	}
 
+	/** Initialize turns receiving and sending off and keeps the IP address and ports (decision Q5) */
+	void transportReset() override {
+		receiving = false;
+		sending = false;
+		receiverPower();
+		senderPower();
+	}
+
 	void transportToJson(json_t* rootJ) override {
 		json_object_set_new(rootJ, "receiving", json_boolean(receiving));
 		json_object_set_new(rootJ, "sending", json_boolean(sending));

@@ -201,6 +201,25 @@ TEST("Pylades protocol: the module list is sent as start, one message per module
 	CHECK_EQ(m.getAddress(), std::string("/module/endmml"));
 }
 
+// Decision Q5 (phase 4): Initialize turns the network off and keeps its settings. Until stage 6 the
+// sockets stayed open after Initialize.
+TEST("Pylades: Initialize turns receiving and sending off and keeps the IP address and ports") {
+	Fixture x;
+	auto r = listenToSender(x.m.get());
+	if (!r) {
+		std::printf("      (skipped: could not listen on a UDP port)\n");
+		return;
+	}
+	std::string port = x.m->txPort;
+	x.m->onReset();
+	CHECK(!x.m->sending);
+	CHECK(!x.m->receiving);
+	CHECK_EQ(x.m->ip, std::string("127.0.0.1"));
+	CHECK_EQ(x.m->txPort, port);
+	for (int i = 0; i < 400 && x.m->oscSender.isOpen(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+	CHECK(!x.m->oscSender.isOpen());
+}
+
 TEST("Pylades protocol: nothing is sent while sending is off, even when forced") {
 	Fixture x;
 	CHECK(!x.m->sending);
