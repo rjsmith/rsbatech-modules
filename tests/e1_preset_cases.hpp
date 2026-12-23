@@ -24,8 +24,10 @@ struct WideModule : rack::engine::Module {
 	}
 };
 
-KNOWN_BUG("Orestes-One E1 preset: automap only gives NRPNs the preset has a control for",
-          "E1: automap sets NRPN = parameter index, so a module's 37th parameter gets NRPN 36, which the E1 preset has no control for (and 223-299 land on its module-grid and settings controls).") {
+// Regression test. The bug it caught: E1 (phase 7): automap set NRPN = parameter index, so a module's 37th
+// parameter got NRPN 36, which the E1 preset has no control for (and 223-299 landed on its module-grid and
+// settings controls).
+TEST("Orestes-One E1 preset: automap only gives NRPNs the preset has a control for") {
 	test::ModuleFixture f("OrestesOne");
 	rack::plugin::Plugin plugin;
 	rack::plugin::Model model;

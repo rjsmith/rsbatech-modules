@@ -90,6 +90,31 @@ struct Cases {
 		if (!how.empty()) test::fail(__FILE__, __LINE__, "sending feedback for a mapped parameter: " + how);
 	}
 
+	static void automapScheme(const char* slug) {
+		test::ModuleFixture f(slug);
+		rack::plugin::Plugin plugin;
+		rack::plugin::Model model;
+		plugin.slug = plugin.name = "PluginL";
+		model.slug = model.name = "Big";
+		model.plugin = &plugin;
+		SizedModule* target = new SizedModule(230);
+		target->model = &model;
+		target->id = 9005; // fixed id: Rack's random ids need random::init()
+		APP->engine->addModule(target);
+		{
+			std::unique_ptr<M> m(f.create<M>());
+			m->moduleBind(target, false, true);
+			for (int i = 0; i < 230; i++) {
+				int expected = i < 216 ? i + i / 36 : -1;
+				if (m->nprns[i].getNprn() != expected)
+					test::fail(__FILE__, __LINE__, "parameter " + std::to_string(i) + " got NRPN " +
+					                                   std::to_string(m->nprns[i].getNprn()) + ", expected " + std::to_string(expected));
+			}
+		} // the module goes first: it holds ParamHandles on the target
+		APP->engine->removeModule(target);
+		delete target;
+	}
+
 	static void moduleListLeftToUi(const char* slug) {
 		test::ModuleFixture f(slug);
 		std::unique_ptr<M> m(f.create<M>());
@@ -120,6 +145,8 @@ void registerLibraryTests(const std::string& n, const char* slug) {
 	// T1, T7 (phase 1): the module list reads the rack's widgets and the library, so the engine thread
 	// leaves it to stepUi() on the UI thread.
 	reg("the engine thread leaves the module list to the UI thread", nullptr, &Cases<M>::moduleListLeftToUi);
+	// Decision E1 (phase 7): automap uses only the NRPNs both controller layouts have a control for.
+	reg("automap gives parameter i NRPN i + i/36, and none from parameter 216", nullptr, &Cases<M>::automapScheme);
 }
 
 } // namespace library

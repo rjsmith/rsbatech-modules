@@ -13,6 +13,11 @@ static const int CONTROLLER_VALUE_MAX = 16383;
 /** Most parameters whose value and display text are sent to the controller in one mapping step. A resend of
  *  every mapping (up to 300) is spread over several steps, so it doesn't overrun one audio block. */
 static const int MAX_FEEDBACK_PER_STEP = 32;
+/** Automap gives parameter i the i-th NRPN that both controller layouts (Electra One and TouchOSC) show: they have
+ *  36 controls a page on 6 pages, and NRPNs 36, 73, 110, 147 and 184 are the pages' label groups. So parameter i
+ *  gets NRPN i + i / 36, and parameters from 216 on get none (decision E1). */
+static const int AUTOMAP_PAGE_CONTROLS = 36;
+static const int AUTOMAP_MAX_PARAMS = 6 * AUTOMAP_PAGE_CONTROLS;
 
 static const char LOAD_MIDIMAP_FILTERS[] = "VCV Rack module preset (.vcvm):vcvm, JSON (.json):json";
 static const char SAVE_JSON_FILTERS[] = "JSON (.json):json";

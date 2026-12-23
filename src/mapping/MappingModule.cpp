@@ -567,15 +567,16 @@ void MappingModule::learnParam(int id, int64_t moduleId, int paramId, bool reset
 }
 
 void MappingModule::learnParamAutomap(int id, int64_t moduleId, int paramId) {
+	int nprn = id < AUTOMAP_MAX_PARAMS ? id + id / AUTOMAP_PAGE_CONTROLS : -1;
 	// Reset the slot only while process() can't use it (T8)
 	unmapSlot(id);
 	rackParam[id].reset(true);
-	if (id <= MAX_NPRN_ID) {
-		nprns[id].setNprn(id);
+	if (nprn >= 0) {
+		nprns[id].setNprn(nprn);
 	}
 	APP->engine->updateParamHandle(&paramHandles[id], moduleId, paramId, true);
 	learnedParam = true;
-	if (id <= MAX_NPRN_ID) {
+	if (nprn >= 0) {
 		learnedNprn = true;
 	}
 	commitLearn();
