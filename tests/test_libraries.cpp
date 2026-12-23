@@ -201,10 +201,8 @@ TEST("libraries: every NRPN in the factory library has a control on the E1 prese
 	json_decref(j);
 }
 
-KNOWN_BUG("libraries: no factory library module shares one NRPN between two parameters",
-          "L1: 10 modules have two parameters on one NRPN (Tapo, Airwin2Rack, Tides, MixMaster, WhistleWhileYouWork, "
-          "SurgeXTFXFlanger, SurgeXTFXRingMod, VlippooBoxPlus, Noxious-Poly, Spank); the maintainer confirms these are "
-          "mistakes. One knob moves both parameters, and the second has no control of its own.") {
+// L1 (phase 8): a shared NRPN means one knob moves two parameters, and the second has no control of its own.
+TEST("libraries: no factory library module shares one NRPN between two parameters") {
 	// Only the factory library is checked: older per-plugin files are history (MindMeldModular-v2.4.0.json
 	// has a shared NRPN on MixMasterJr that v2.5.0 fixed).
 	json_t* factory = load(FACTORY);
@@ -260,8 +258,8 @@ TEST("libraries: the factory library matches the newest per-plugin file of each 
 	json_decref(factory);
 }
 
-KNOWN_BUG("libraries: every factory library module comes from a per-plugin file",
-          "L4: VCV-Pro/Compressor was re-mapped directly in the factory library (ecaf85a) and is in no per-plugin file; VCV-Pro-v2.2.0.json has the other five VCV-Pro modules.") {
+// L4 (phase 8): a mapping edited only in the factory library is lost when it is rebuilt from the per-plugin files.
+TEST("libraries: every factory library module comes from a per-plugin file") {
 	std::set<std::pair<std::string, std::string>> exported;
 	forEachEntry([&](const std::string& file, json_t* e) {
 		if (isPerPluginFile(file)) exported.insert({str(e, "ps"), str(e, "ms")});

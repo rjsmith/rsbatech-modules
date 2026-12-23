@@ -8,6 +8,9 @@
 - [MAP] Mapped AmbientModules v2.3.1
 - [MAP] Mapped PositiveSlope v2.1.0
 - [MAP] Mapped Submit v2.8.3
+- [MAP] Moved 34 Vult Modules mappings to the new Vult Modules Free plugin v2.0.17 (Basal, Trummor, Vessek, ...)
+- [MAP] Fixed mappings that put two parameters on one controller knob: 4ms Tapo, Airwindows, Tides, MixMaster, Whistle While You Work, Surge XT Flanger and RingMod, Vlippoo Box +, Noxious Poly, Spank
+- [MAP] Added the VCV Pro Compressor mapping to the VCV Pro mapping file
 - [MAP] Updated Venom mappings to v2.14.5
 - [MAP] Updated Venom Oscillations to v2.1.0 (Sofia's Daughter & Spice Factory)
 - [MAP] Updated CV Funk mappings to v2.0.36
