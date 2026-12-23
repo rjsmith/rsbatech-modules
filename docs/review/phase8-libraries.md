@@ -294,6 +294,28 @@ are stress cases, not forecasts.
 - **Not needed yet:** splitting the factory library into several files, or parsing it lazily. With the
   fixes above, the current single file is fine for many years at the current growth rate.
 
+## Planned later: an automap that learns from the factory library
+
+Every one of the 759 factory mappings was made by hand, and they cover only part of the VCV library.
+The idea is an "intelligent" automap: learn the maintainer's mapping rules from the hand-made mappings,
+then use those rules to map every module of a plugin automatically. The training data will have
+inconsistencies.
+
+**When.** Only after all the work identified so far is done: the fixes from phases 1-8 in the agreed
+order, the L1 remaps, and the checks before releasing 2.1.10.
+
+**Open question.** Is it an offline tool kept in this repository, which writes per-plugin files in
+`presets/` for review, or a feature built into the modules?
+
+**Starting point.** The library stores only parameter indices, NRPNs, modes and ranges. What a rule would
+learn from is each module's parameters: their names, ranges, units, and whether they are switches or knobs.
+Those exist only when the plugin is loaded. So either way the work needs code that loads each plugin and
+creates its modules. An offline tool could do that the way the unit tests do, by building against
+`libRack` and creating modules outside Rack.
+
+The planning phase will start by settling the open question and how to measure the results against the
+existing hand-made mappings.
+
 ## Reproducing
 
 ```sh
