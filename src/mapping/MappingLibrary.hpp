@@ -29,7 +29,8 @@ struct MappingLibrary {
 	bool addFromJson(json_t* entryJ);
 	/** The "midiMap" array; only this plugin's entries if pluginSlug is not empty. */
 	json_t* entriesToJson(const std::string& pluginSlug = "") const;
-	/** Replaces all entries with those of a library file's JSON. False if it is not a library of this plugin. */
+	/** Replaces all entries with those of a library file's JSON. False, and nothing changed, if it is not a
+	 *  library of this plugin or has no midiMap array. */
 	bool fromJson(json_t* libraryJ);
 	/** Adds the entries of a library file's JSON, replacing existing ones unless skipExisting.
 	 *  Returns how many were added. */
@@ -37,7 +38,8 @@ struct MappingLibrary {
 
 	/** Replaces all entries with the library file at path. False if it can't be read. */
 	bool readFile(const std::string& path);
-	/** Writes the library (only this plugin's entries if pluginSlug is not empty) to path. */
+	/** Writes the library (only this plugin's entries if pluginSlug is not empty) to path, through a
+	 *  temporary file renamed over it. False, and the file at path unchanged, if it can't be written. */
 	bool writeFile(const std::string& path, const std::string& pluginSlug = "", size_t jsonFlags = 0) const;
 };
 

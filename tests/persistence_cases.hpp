@@ -321,9 +321,9 @@ void registerPersistenceTests(const std::string& n, const char* slug) {
 	// dataFromJson() accepts nprn <= 299, so a mapping on NRPN 299 is dropped at the next save.
 	reg("a rack mapping on NRPN 299 is saved", nullptr,
 	    &Cases<M>::rackMappingNprn299);
-	reg("a file without a midiMap is rejected and the library kept", "P2: loadMidiMapFromLibrary() only checks the "
-	    "\"plugin\" field, so choosing a module preset (.vcvm) as a library empties the library and returns success.",
-	    &Cases<M>::rejectsFileWithoutMidiMap);
+	// Regression test. The bug it caught (P2): loadMidiMapFromLibrary() only checked the "plugin" field, so
+	// choosing a module preset (.vcvm) as a library emptied the library and returned success.
+	reg("a file without a midiMap is rejected and the library kept", nullptr, &Cases<M>::rejectsFileWithoutMidiMap);
 	// Regression test. The bug it caught (P1): midiMapJSONToMidiMap() assigns json_string_value() to std::string
 	// without a check; a missing "l", "pn" or "mn" passes NULL and crashes.
 	reg("a library entry with a missing field does not crash", nullptr,

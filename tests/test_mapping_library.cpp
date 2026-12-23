@@ -52,3 +52,32 @@ TEST("MappingLibrary: the factory library is written back byte for byte") {
 	CHECK(written == factory);
 	std::remove(out.c_str());
 }
+
+// P9 (phase 2): the library is written to <file>.tmp and renamed over the file.
+TEST("MappingLibrary: a save replaces the file and leaves no temporary file") {
+	MappingLibrary library;
+	CHECK(library.readFile(factoryPath()));
+	std::string out = scratchPath("rsbatech-save.json");
+	std::FILE* f = std::fopen(out.c_str(), "w");
+	std::fputs("old contents", f);
+	std::fclose(f);
+	CHECK(library.writeFile(out));
+	CHECK(readAll(out) == readAll(factoryPath()));
+	CHECK(!rack::system::exists(out + ".tmp"));
+	std::remove(out.c_str());
+}
+
+TEST("MappingLibrary: a save that fails leaves the file as it was") {
+	MappingLibrary library;
+	CHECK(library.readFile(factoryPath()));
+	std::string out = scratchPath("rsbatech-save-fails.json");
+	std::FILE* f = std::fopen(out.c_str(), "w");
+	std::fputs("old contents", f);
+	std::fclose(f);
+	// A folder where the temporary file would go makes the write fail.
+	rack::system::createDirectory(out + ".tmp");
+	CHECK(!library.writeFile(out));
+	CHECK_EQ(readAll(out), std::string("old contents"));
+	rack::system::remove(out + ".tmp");
+	std::remove(out.c_str());
+}

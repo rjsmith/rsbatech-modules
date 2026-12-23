@@ -93,7 +93,9 @@ bool MappingLibrary::fromJson(json_t* libraryJ) {
 	// Only handle mapping library JSON files created by RSBATechModules
 	if (jsonString(json_object_get(libraryJ, "plugin")) != LIBRARY_PLUGIN_SLUG) return false;
 
+	// A file without a midiMap (such as a module preset) is not a library: keep the current one (P2)
 	json_t* midiMapJ = json_object_get(json_object_get(libraryJ, "data"), "midiMap");
+	if (!json_is_array(midiMapJ)) return false;
 	entries.clear();
 	size_t i;
 	json_t* midiMapJJ;
@@ -152,18 +154,22 @@ bool MappingLibrary::writeFile(const std::string& path, const std::string& plugi
 	json_object_set_new(dataJ, "midiMap", entriesToJson(pluginSlug));
 	json_object_set_new(rootJ, "data", dataJ);
 
-	FILE* file = fopen(path.c_str(), "w");
+	// Write a temporary file and rename it over the real one, so a crash or full disk while saving
+	// can't leave the library empty or cut off (P9).
+	std::string tmpPath = path + ".tmp";
+	FILE* file = fopen(tmpPath.c_str(), "w");
 	if (!file) {
-		WARN("Could not open mapping library file for writing %s", path.c_str());
+		WARN("Could not open mapping library file for writing %s", tmpPath.c_str());
 		return false;
 	}
-	DEFER({
-		fclose(file);
-	});
-
 	// The library itself is saved in a compact form; exports are indented (jsonFlags).
-	if (json_dumpf(rootJ, file, jsonFlags) < 0) {
+	int written = json_dumpf(rootJ, file, jsonFlags);
+	// Buffered data is written at fclose(), so its result counts too
+	int closed = fclose(file);
+	if (written < 0 || closed != 0 || !system::rename(tmpPath, path)) {
+		system::remove(tmpPath);
 		std::string message = string::f("File could not be written to %s", path.c_str());
+		WARN("%s", message.c_str());
 		osdialog_message(OSDIALOG_ERROR, OSDIALOG_OK, message.c_str());
 		return false;
 	}
