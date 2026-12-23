@@ -111,6 +111,19 @@ crash checks are regression tests now; they still run in `make test` and `asan`.
 **Check:** the persistence and memory tests. Add the lock-hold measurement from phase 8's library size
 section as a test, so the P8 dropout can't come back.
 
+**Done** (b5c99eb, 26fec83, 5111d8c, c4d5b0f, 9c37201, 7640758, a8f75fa and the commit that records it).
+- `make test`: 135 passed, 0 failed, 2 known bugs (R3, E1). `asan` reports nothing; `leaks` reports only
+  the test names. Our sources build without warnings.
+- The library is in `src/mapping/MappingLibrary.{hpp,cpp}`. The modules keep their old method names as thin
+  wrappers until stage 6.
+- The NPRN adapters are not merged yet: that needs the controller link from stage 5.
+- P4 also covers "automap all modules", which had the same undo problem.
+- M6 removed `OscController` and `MapModuleBase`/`CVMapModuleBase` (stage 7 keeps the rest of Q5).
+- The lock-hold test checks that `dataFromJson()` doesn't read the library and takes under 5 ms with the
+  factory library.
+- Libraries are now swapped by pointer when one is loaded or chosen. The engine thread still reads the
+  library for the controller's module list (T1, T7), so that race is still open until stage 6.
+
 ### Stage 5: Refactoring step 3: `E1Link` and `OscLink`
 
 - R3: escape Lua strings. This also fixes E4.
@@ -135,7 +148,8 @@ section as a test, so the P8 dropout can't come back.
 - U3.
 - The rest of U4: page labels cut by bytes, label undo.
 - M5: menu items that outlive their module.
-- The Q5 dead code, and the unused `OrestesPort` and `OscController`.
+- The rest of the Q5 dead code (the unused `Map*Slider`/`Map*Label` widgets, `OSCMSG_MODULE_START`/`END`,
+  `lights[0]`), and the unused `OrestesPort`.
 
 ### Stage 8: Refactoring step 7: test restructure
 

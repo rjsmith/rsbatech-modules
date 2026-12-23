@@ -11,6 +11,13 @@
 - [FIX] Initialize now turns Pylades' sending and receiving off (the IP address and ports are kept), and resets Orestes-One's "scroll to module" option
 - [FIX] Ctrl/Cmd+Shift+D starts "Clear first" mapping without also duplicating the module
 - [FIX] Removed widget log messages written every time a module is added or removed
+- [FIX] Your own mapping library is no longer replaced by the factory library when a patch's library file is missing (for example a patch from another computer) or can't be read. Rack uses your default library instead, and never saves over a file it couldn't read
+- [FIX] Choosing a file without mappings (such as a module preset) as the mapping library no longer empties the library
+- [FIX] Mapping libraries are saved through a temporary file, so a crash or full disk while saving can't leave the library empty or cut off
+- [FIX] Several Orestes-One or Pylades modules using the same mapping library now share it, so mappings saved from one are no longer lost when another saves
+- [FIX] Undo and redo now work for deleting module or plugin mappings, importing mappings, and "automap all modules"
+- [FIX] Undo and loading a module preset no longer read the mapping library while Rack's audio engine is paused, which could cause an audio dropout
+- [FIX] Pylades now uses the same 14-bit full scale (0-16383) as Orestes-One
 - [MAP] Mapped VostokInstruments v2.0.0
 - [MAP] Mapped TeknoLogical v2.0.2
 - [MAP] Mapped Venom Chaos Boxes v2.0.0
