@@ -134,8 +134,8 @@ module's parameter count. Rack's `updateParamHandle()` doesn't check it either. 
 - `processMappings()` reads `module->paramQuantities[paramId]` past the end of the vector
   ([OrestesOne.cpp:634](../../src/OrestesOne.cpp#L634), [Pylades.cpp:683](../../src/Pylades.cpp#L683)).
   This runs on the audio thread.
-- The feedback path does the same ([OrestesOne.cpp:568](../../src/OrestesOne.cpp#L568),
-  [Pylades.cpp:575](../../src/Pylades.cpp#L575)).
+- Correction (stage 2): the feedback path does not. `sendE1Feedback()` and its Pylades twin check
+  `paramId` against the module's parameter count before they read it.
 
 **Evidence.** Test "a library entry for a parameter the module doesn't have is skipped", for both modules:
 an entry mapping parameter 500 of a 2-parameter module crashes (SIGSEGV) at the first `processMappings()`.

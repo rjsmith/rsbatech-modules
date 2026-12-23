@@ -2,6 +2,15 @@
 
 - Show In / Out prefix text on each MIDI Widget
 - [FIX] Removed unused MIDI CTRL In widget
+- [FIX] A mapping for a parameter a module no longer has (for example after a plugin update) is skipped instead of crashing Rack
+- [FIX] Damaged or hand-edited patches and mapping libraries no longer crash Rack: missing text fields, out-of-range NRPNs and entries with more than 300 parameters are handled
+- [FIX] A rack mapping on NRPN 299 is now saved with the patch
+- [FIX] Short or malformed messages from the Electra One or TouchOSC are ignored instead of crashing Rack, and Pylades ignores NRPNs outside 0-299
+- [FIX] Saving a module mapping no longer also saves other modules' mapped parameters into it
+- [FIX] Memory leaks when removing the module, saving a mapping with no parameters, and sending control updates to the Electra One
+- [FIX] Initialize now turns Pylades' sending and receiving off (the IP address and ports are kept), and resets Orestes-One's "scroll to module" option
+- [FIX] Ctrl/Cmd+Shift+D starts "Clear first" mapping without also duplicating the module
+- [FIX] Removed widget log messages written every time a module is added or removed
 - [MAP] Mapped VostokInstruments v2.0.0
 - [MAP] Mapped TeknoLogical v2.0.2
 - [MAP] Mapped Venom Chaos Boxes v2.0.0

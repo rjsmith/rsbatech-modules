@@ -65,6 +65,8 @@ patch revision with no new `E1_PRESET_VERSION`.
 
 **Check:** `make test`. The L1, L4 and L5 known bugs become `TEST`.
 
+**Done** (f8b8a7c, 0bbf788).
+
 ### Stage 2: 2.1.10 small code fixes, both modules
 
 - Q1, Q3: initialise `scrollToModule`, `receiving` and `sending`.
@@ -77,8 +79,16 @@ patch revision with no new `E1_PRESET_VERSION`.
 - B1: the compiler warnings.
 - U4: the log noise.
 - U1: consume the learn hotkey.
+- Added at stage 2: four known bugs from before the review phases: `MemModule` page labels not
+  reset, `RackParam` members not initialised, and `OscBundle` copy and reserve.
 
 **Check:** `make test`, `asan` and `leaks`. About 25 known bugs become `TEST`.
+
+**Done** (001ba30, 84fec37, 8eb3e4c, 0711289, e7b98a5 and the commit that records it). 30 known bugs became
+`TEST`: `make test` gives 124 passed, 0 failed, 13 known bugs. `asan` reports nothing. `leaks` reports only
+the test names the harness keeps (100 blocks, 5.6 KB, down from 26.8 MB). Our sources build without
+warnings. Under `leaks`, `runsWithoutCrash()` now reports no crash without running its check, because the
+crash checks are regression tests now; they still run in `make test` and `asan`.
 
 ### Stage 3: CI, then release 2.1.10
 
