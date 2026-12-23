@@ -2,7 +2,7 @@
 // Checks that Orestes-One's output fits the Electra One preset's layout. Included by
 // test_orestes_persistence.cpp after src/OrestesOne.cpp and memory_cases.hpp.
 //
-// The preset (kept outside this repository) has 36 controls on each of pages 1-6. Control id N
+// The preset (electra-one/preset.json) has 36 controls on each of pages 1-6. Control id N
 // shows NRPN N - 2, and ids 1, 38, 75, 112, 149 and 186 are the pages' label groups, so the
 // NRPNs it can show are 0-220 less 36, 73, 110, 147 and 184.
 //

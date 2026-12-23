@@ -1,0 +1,100 @@
+#pragma once
+// What the modules do with library entries that the shipped mapping libraries never contain, but a
+// hand-edited or imported file can. Shared by both modules; included by test_orestes_persistence.cpp
+// and test_pylades_persistence.cpp after the module source.
+//
+// Code review phase 8: docs/review/phase8-libraries.md (findings L2 and L3).
+#include "test.hpp"
+#include "module_fixture.hpp"
+
+namespace library {
+
+// A module with as many parameters as a test asks for.
+struct SizedModule : rack::engine::Module {
+	explicit SizedModule(int params) {
+		config(params, 0, 0, 0);
+		for (int i = 0; i < params; i++) configParam(i, 0.f, 1.f, 0.f, "P" + std::to_string(i));
+	}
+};
+
+// One library entry for PluginL/<moduleSlug>: parameter p[i] on NRPN n[i].
+inline std::string entryJson(const std::string& moduleSlug, const std::vector<std::pair<int, int>>& params) {
+	std::string pm;
+	for (size_t i = 0; i < params.size(); i++) {
+		if (i) pm += ",";
+		pm += "{\"p\": " + std::to_string(params[i].first) + ", \"n\": " + std::to_string(params[i].second) +
+		      ", \"nm\": 0, \"l\": \"\", \"o\": 0, \"s\": 0.0, \"m\": 0.0, \"x\": 1.0}";
+	}
+	return "{\"ps\": \"PluginL\", \"ms\": \"" + moduleSlug + "\", \"am\": false, \"pn\": \"PluginL\", \"mn\": \"" +
+	       moduleSlug + "\", \"pm\": [" + pm + "], \"pl\": [\"\", \"\", \"\", \"\", \"\", \"\"]}";
+}
+
+// Adds a SizedModule to the engine as PluginL/<slug>, loads `entry` into a new mapping module, applies it,
+// then runs `after`. Everything happens in a forked child; returns how it ended ("" if normally).
+template <typename M>
+std::string applyInChild(const char* slug, const std::string& moduleSlug, int params, const std::string& entry,
+                         std::function<void(M*)> after) {
+	return test::runsWithoutCrash([&] {
+		test::ModuleFixture f(slug);
+		rack::plugin::Plugin plugin;
+		rack::plugin::Model model;
+		plugin.slug = plugin.name = "PluginL";
+		model.slug = model.name = moduleSlug;
+		model.plugin = &plugin;
+		SizedModule* target = new SizedModule(params);
+		target->model = &model;
+		target->id = 9004; // fixed id: Rack's random ids need random::init()
+		APP->engine->addModule(target);
+		M* m = f.create<M>();
+		json_error_t error;
+		json_t* entryJ = json_loads(entry.c_str(), 0, &error);
+		m->midiMapJSONToMidiMap(entryJ);
+		json_decref(entryJ);
+		m->expMemApply(target);
+		after(m);
+		// The child exits here; nothing is cleaned up, so a corrupted module can't hide the result.
+	});
+}
+
+template <typename M>
+struct Cases {
+	static void tooManyParameters(const char* slug) {
+		// MAX_CHANNELS is 300. An entry with 1000 parameters, none on an NRPN (so P7 does not come into it).
+		std::vector<std::pair<int, int>> params;
+		for (int i = 0; i < 1000; i++) params.push_back({i, -1});
+		std::string how = applyInChild<M>(slug, "Huge", 1000, entryJson("Huge", params), [](M* m) {
+			if (m->mapLen > RSBATechModules::MAX_CHANNELS) _exit(3);
+		});
+		if (!how.empty()) test::fail(__FILE__, __LINE__, "applying an entry with 1000 parameters: " + how);
+	}
+
+	static void parameterOutOfRange(const char* slug) {
+		// The module has 2 parameters; the entry maps parameter 500 on NRPN 0.
+		std::string how = applyInChild<M>(slug, "Small", 2, entryJson("Small", {{0, 1}, {500, 0}}), [](M* m) {
+			m->processMappings(1.f / 48000.f, true, true);
+		});
+		if (!how.empty()) test::fail(__FILE__, __LINE__, "entry mapping parameter 500 of a 2-parameter module: " + how);
+	}
+};
+
+inline const char* name(const std::string& moduleName, const std::string& what) {
+	return (new std::string(moduleName + ": " + what))->c_str();
+}
+
+template <typename M>
+void registerLibraryTests(const std::string& n, const char* slug) {
+	auto reg = [&](const std::string& what, const char* knownBug, void (*fn)(const char*)) {
+		test::registry().push_back(test::Case{name(n, what), knownBug, [=] { fn(slug); }});
+	};
+	reg("a library entry with more than 300 parameters is applied safely",
+	    "L2: expMemApply() gives every \"pm\" entry its own slot, with no stop at MAX_CHANNELS (300), so slot 300 "
+	    "onwards writes past paramHandles[], nprns[] and the other per-slot arrays (this SDK's Engine asserts on "
+	    "the unregistered handle at slot 300).",
+	    &Cases<M>::tooManyParameters);
+	reg("a library entry for a parameter the module doesn't have is skipped",
+	    "L3: expMemApply() maps the entry's \"p\" without checking it against the module's parameter count; "
+	    "processMappings() then reads module->paramQuantities[p] past the end of the vector.",
+	    &Cases<M>::parameterOutOfRange);
+}
+
+} // namespace library

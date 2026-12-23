@@ -23,3 +23,7 @@ static int parityRegistered = (parity::registerParityTests<PyladesParityTraits::
 #include "memory_cases.hpp"
 
 static int memoryRegistered = (memory::registerMemoryTests<RSBATechModules::Pylades::PyladesModule>("Pylades", "Pylades"), 0);
+
+#include "library_cases.hpp"
+
+static int libraryRegistered = (library::registerLibraryTests<RSBATechModules::Pylades::PyladesModule>("Pylades", "Pylades"), 0);
