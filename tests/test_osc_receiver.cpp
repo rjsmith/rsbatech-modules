@@ -17,6 +17,15 @@ namespace {
 
 const IpEndpointName FROM(127, 0, 0, 1, 9000);
 
+int testPort() {
+	return 47000 + (int)(getpid() % 1000);
+}
+
+osc::OutboundPacketStream& message(osc::OutboundPacketStream& p, const char* address) {
+	p.Clear();
+	return p << osc::BeginMessage(address) << osc::EndMessage;
+}
+
 // Feed a packet to the receiver as if it had arrived on its socket.
 void deliver(OscReceiver& r, const osc::OutboundPacketStream& p) {
 	r.ProcessPacket(p.Data(), (int)p.Size(), FROM);
@@ -112,10 +121,9 @@ TEST("OscSender: without a socket, sending does nothing") {
 }
 
 TEST("OscSender -> OscReceiver: a bundle round-trips over loopback") {
-	// The receiver is deliberately never stopped: OscReceiver::stop() deletes the socket
-	// while its detached listener thread may still be inside Run() (see the code review).
-	OscReceiver* r = new OscReceiver;
-	int port = 47000 + (int)(getpid() % 1000);
+	OscReceiver receiver;
+	OscReceiver* r = &receiver;
+	int port = testPort();
 	if (!r->start(port)) {
 		std::printf("      (skipped round trip: could not listen on UDP port %d)\n", port);
 		return;
@@ -148,4 +156,46 @@ TEST("OscSender -> OscReceiver: a bundle round-trips over loopback") {
 		CHECK_EQ(got.getArgAsString(1), std::string("1.2 kHz"));
 		CHECK_EQ(got.getArgAsFloat(2), 0.5f);
 	}
+}
+
+// T6 (phase 1): start() used to clear the queue from the UI thread, which could leave the engine thread's
+// read index past the write index, after which nothing was received again. That needs two threads to show;
+// this checks that the consumer-side flush that replaced it drops the right messages.
+TEST("OscReceiver: a restart drops the messages queued before it and keeps the ones after") {
+	OscReceiver r;
+	char buf[256];
+	osc::OutboundPacketStream p(buf, sizeof(buf));
+	deliver(r, message(p, "/old1"));
+	deliver(r, message(p, "/old2"));
+	if (!r.start(testPort())) {
+		std::printf("      (skipped: could not listen on UDP port %d)\n", testPort());
+		return;
+	}
+	deliver(r, message(p, "/new"));
+	OscMessage m;
+	CHECK(r.shift(&m));
+	CHECK_EQ(m.getAddress(), std::string("/new"));
+	CHECK(!r.shift(&m));
+	r.stop();
+}
+
+// Regression test. The bug it caught: T4 (phase 1): stop() deleted the socket while the detached listener
+// thread could still be inside Run().
+TEST("OscReceiver: stop() and destruction wait for the listener thread") {
+	auto t0 = std::chrono::steady_clock::now();
+	OscReceiver r;
+	for (int i = 0; i < 20; i++) {
+		if (!r.start(testPort())) {
+			std::printf("      (skipped: could not listen on UDP port %d)\n", testPort());
+			return;
+		}
+		if (i % 2) r.stop(); // otherwise the next start() stops it
+	}
+	{
+		OscReceiver other;
+		CHECK(other.start(testPort() + 1));
+	}
+	r.stop();
+	r.stop(); // a second stop does nothing
+	CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::seconds(2));
 }
