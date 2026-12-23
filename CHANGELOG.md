@@ -26,6 +26,9 @@
 - [FIX] Resending every mapped parameter to the controller is spread over several steps, to avoid audio dropouts
 - [FIX] Pylades' host field takes host names up to 253 characters (it was 15)
 - [FIX] Orestes-One ignores an incomplete NRPN sequence sent as MIDI CCs, and MIDI system messages other than SysEx
+- [FIX] Automap puts a module's parameters only on the controls the Electra One and TouchOSC layouts have (36 a page on 6 pages): the 37th parameter is no longer lost between pages, and parameters after the 216th are left unmapped instead of landing on the controllers' own buttons
+- [FIX] Learning a control, unmapping or re-learning a slot, and the controller's module list and locate mode no longer touch Rack's panels or the mapping library from the audio engine, which could crash Rack
+- [FIX] A previous, next, select or apply request from the controller can no longer be lost when two arrive close together
 - [MAP] Mapped VostokInstruments v2.0.0
 - [MAP] Mapped TeknoLogical v2.0.2
 - [MAP] Mapped Venom Chaos Boxes v2.0.0

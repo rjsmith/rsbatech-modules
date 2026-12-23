@@ -129,6 +129,10 @@ get the `i`-th showable NRPN: `i + i / 36`, stopping after 216 parameters. The p
 contract and sends both messages, so the fix belongs there. A plugin-side guard in
 `sendE1ControlUpdate()` against ids above 222 would stop the overwriting as well.
 
+**Fix (stage 6).** As suggested, in both modules: automap gives parameter `i` NRPN `i + i / 36`, and none
+from parameter 216 (`AUTOMAP_PAGE_CONTROLS`, `AUTOMAP_MAX_PARAMS` in `RSBATechModules.hpp`). The test above
+is now a `TEST`. The guard in `sendE1ControlUpdate()` was not added.
+
 ### E2. Every setting starts off on a slot with no saved settings
 
 **Where.** The `toggleX` functions (`main.lua` from line 1146), the defaults (lines 63-71) and

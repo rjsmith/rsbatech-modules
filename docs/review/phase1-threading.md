@@ -20,6 +20,7 @@ Nothing in `src/` was changed. This document reports findings and suggests fixes
 | T2 | Blocking and bursty work on the engine thread | Both | Audio dropouts; stack overflow risk | Code path traced |
 | T9 | Command flags shared between threads as plain `bool` | Both | Rare lost command | Code path traced |
 | T10 | Module change on the UI thread shares the engine thread's SysEx buffer | Orestes-One | Garbled message to the E1 | Code path traced (found in stage 5) |
+| T11 | Slot settings changed from the menus while `process()` reads them | Both | Crash (rare) | Code path traced (found in stage 6) |
 
 "Crash" means a data race on a pointer, container or `std::string`, which can corrupt memory. Most of these
 need an unlucky overlap in timing, so they show up as rare, hard-to-reproduce crashes rather than every
@@ -91,6 +92,10 @@ module in the rack. Or press the E1's module-list button while dragging modules.
   prev/next/select already are, and send from there (or hand the finished list to the engine thread).
 - Locate mode: set a flag and call `indicate()` from the widget's `step()`.
 
+**Fix (stage 6).** As suggested. `sendFeedback()` uses `paramHandles[id].module`. The widget's `step()` calls
+`MappingModule::stepUi()`, which builds and sends the module list (`CMD_LIST_MODULES`) and calls
+`indicate()` for the slots `process()` pushed on `locateQueue`.
+
 ### T2. Blocking and bursty work on the engine thread
 
 **Where**
@@ -133,6 +138,9 @@ display or a parameter menu is open.
 
 **Suggested fix.** On the engine thread, record only the learned NRPN/controller and the slot index (a flag
 or small queue). Do the string updates on the UI thread, in the widget's `step()`.
+
+**Fix (stage 6).** `onControllerValue()` stores the NRPN in the atomic `learnNprnRequest`; `stepUi()` takes it
+and calls `learnNprn()` on the UI thread.
 
 ### T4. OSC receiver socket deleted while its listener thread is still using it
 
@@ -226,6 +234,8 @@ modules.
 **Suggested fix.** Fixing T1 (building the module list on the UI thread) removes the engine-side reader in
 both modules.
 
+**Fix (stage 6).** The module list is built in `MappingModule::stepUi()`, on the UI thread (see T1).
+
 ### T8. Unmap/learn on the UI thread resets a param the engine thread is using
 
 **Where.** `clearMap()` ([OrestesOne.cpp:1148-1158](../../src/OrestesOne.cpp#L1148-L1158)), called from
@@ -245,6 +255,12 @@ window is small.
 queue). `process()` resets `nprns[id]` and `midiParam[id]` and acknowledges. The UI thread then calls
 `updateParamHandle()`, which must stay off the engine thread because it takes the exclusive lock.
 
+**Fix (stage 6).** Simpler than the suggestion: `unmapSlot()` unmaps the slot first, with the locking
+`updateParamHandle()`. Once it returns, `process()` sees the slot as unmapped and skips it, so the UI
+thread resets it and then maps it again. The module stress tests in `tests/stress_module_cases.hpp` found
+that `process()` still read the adapter of an unmapped slot and reset it in `resendFeedback()`; it now
+checks the slot's module first, and `mapLen` is atomic.
+
 ### T9. Command flags shared between threads as plain `bool`
 
 **Where.** `e1ProcessNext/Prev/Select/Apply` ([OrestesOne.cpp:364-367](../../src/OrestesOne.cpp#L364-L367))
@@ -257,6 +273,9 @@ engine sets it again, and `e1SelectedModulePos` can be read half-updated. Low im
 
 **Suggested fix.** Make the flags `std::atomic<bool>` and use `exchange(false)` to read-and-clear. Publish
 `e1SelectedModulePos` before setting its flag.
+
+**Fix (stage 6).** The commands are bits in one `std::atomic<uint32_t>` (`MappingModule::requestCommand()`,
+`takeCommand()`). The selected module's position is two atomics, written before the `CMD_SELECT` bit.
 
 ### T10. Module change on the UI thread shares the engine thread's SysEx buffer
 
@@ -294,3 +313,19 @@ For the controller-protocol phase: `parseE1SysEx()` checks only `msg.getSize() <
 ([:936](../../src/OrestesOne.cpp#L936), [:996](../../src/OrestesOne.cpp#L996)). A short SysEx message throws
 `std::out_of_range` on the engine thread, which terminates Rack. The select command reads two floats from
 offset 6 with no length check at all ([:981-983](../../src/OrestesOne.cpp#L981-L983)).
+
+### T11. Slot settings changed from the menus while `process()` reads them
+
+Found while doing stage 6 of the work order. Not fixed.
+
+**Where.** The slot menus (`MapModuleBase.hpp`, the module widgets) set a mapped slot's `textLabel`,
+`midiOptions`, `nprns[id].nprnMode` and NRPN, and its `rackParam` limits and slew, on the UI thread.
+`processMappings()` and the feedback functions read them in `process()`.
+
+**Problem.** Most are ints and floats, where a race gives at worst one wrong value. `textLabel` is a
+`std::string` that the feedback copies while the menu can assign it, which can read freed memory.
+
+**Failure scenario.** Rename a mapped slot's label from the menu while its control is moving.
+
+**Suggested fix.** Unmap the slot around a change, as `clearMap()` does, or hand the change to `process()`
+through a queue.

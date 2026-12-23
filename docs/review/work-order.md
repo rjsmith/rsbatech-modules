@@ -96,6 +96,9 @@ crash checks are regression tests now; they still run in `make test` and `asan`.
 - C1, C2: update and pin the workflow actions. The next push's CI builds must pass on all four platforms.
 - No manual session and no tag: everything is released together at stage 10.
 
+**Done.** CI run 51383344633 (commit dc8ea91, which contains stages 3 to 5) built all four platforms,
+including both Mac builds.
+
 ### Stage 4: Refactoring steps 1-2: shared constants and `MappingLibrary`
 
 - Apply the Q2 decision (one full-scale constant).
@@ -165,6 +168,33 @@ section as a test, so the P8 dropout can't come back.
 - The E1 automap scheme.
 
 **Check:** the full ThreadSanitizer stress suite is clean. From here it is a permanent gate.
+
+**Done** (be2eb56, 9beb97e, dc8ea91, 91fcade, 3d65922, 1bc6a5a, 77a058e, b0b6435 and the commit that records it).
+- `make test`: 158 passed, 0 failed, 0 known bugs. `tsan` is clean (157 passed, including the module stress
+  tests), `asan` reports nothing (152 passed), and `leaks` reports only the test names (132, from 116: the
+  new tests' names). Our sources build without warnings.
+- `src/mapping/MappingModule.{hpp,cpp}` holds what both modules share, including saving and loading. The
+  modules keep their transport: `receiveMessages()`, `processLights()`, `transportReset()`,
+  `transportToJson()`/`transportFromJson()`, and the controller's message decoding, which calls
+  `onControllerValue()`. First a commit only renamed the fields the two modules named differently.
+- Q5: Initialize now really turns Pylades' receiving and sending off. Stage 2's CHANGELOG line said it did,
+  but the code didn't.
+- T9: the controller's commands are bits in one `std::atomic<uint32_t>`; the selected module's position is
+  two atomics written before its bit.
+- T1, T7: feedback reads the mapped module from its `ParamHandle`. The module list and locate mode run in
+  `stepUi()`, which the widget calls from `step()`; `process()` only sets a command bit or pushes the slot on
+  a ring buffer.
+- T3: `onControllerValue()` only records the NRPN to learn; `stepUi()` learns it on the UI thread.
+- T8: a slot is reset only while it is unmapped (`unmapSlot()` takes the engine's exclusive lock). The new
+  module stress tests (`tests/stress_module_cases.hpp`, a real `Engine` on its own thread) found that
+  `process()` still read and reset the adapters of unmapped slots, and that `mapLen` was a plain int: fixed
+  in b0b6435.
+- E1: automap gives parameter `i` NRPN `i + i / 36`, and none from parameter 216, in both modules.
+- Still open (new finding T11, phase 1): the UI thread's menus change a mapped slot's label, options, mode
+  and limits as plain fields while `process()` reads them. The stress tests don't use the menus.
+- Not pushed after 6c (dc8ea91).
+- Needs a person with the hardware (stage 10 session): learning a control from the E1 and from TouchOSC,
+  automap of a module with more than 36 parameters, locate mode, and the module list.
 
 ### Stage 7: Refactoring step 6: the shared widget template
 
