@@ -271,18 +271,17 @@ struct Cases {
 		a->dataFromJson(patchJ);
 		a->loadLibraryIfNeeded();
 
-		// What deleting a module mapping from the menu does: expMemDelete() records
-		// toJson() for undo, removes the entry, then the menu saves the library.
-		json_t* beforeJ = a->dataToJson();
-		auto key = std::make_pair(std::string("Befaco"), std::string("Rampage"));
-		a->library->entries.erase(key);
+		// What "Delete" in the library menu does: delete the entry, then save the library.
+		a->expMemDelete("Befaco", "Rampage");
 		a->expMemSaveLibrary();
+		CHECK(!hasModule(a.get(), "Befaco", "Rampage"));
 
-		// Undo: Rack calls dataFromJson() with the recorded state.
-		a->dataFromJson(beforeJ);
-		a->loadLibraryIfNeeded();
+		APP->history->undo();
 		CHECK(hasModule(a.get(), "Befaco", "Rampage"));
-		json_decref(beforeJ);
+		CHECK(fx.readFile(lib).find("\"Rampage\"") != std::string::npos); // and saved again
+		APP->history->redo();
+		CHECK(!hasModule(a.get(), "Befaco", "Rampage"));
+		CHECK(fx.readFile(lib).find("\"Rampage\"") == std::string::npos);
 		json_decref(patchJ);
 	}
 
@@ -417,8 +416,9 @@ void registerPersistenceTests(const std::string& n, const char* slug) {
 	// Regression test. The bug it caught (P3): the factory library was loaded in its place but the file name was
 	// kept, so the next mapping save wrote the factory library over the user's file.
 	reg("a library file with a syntax error is not overwritten", nullptr, &Cases<M>::brokenLibraryNotOverwritten);
-	reg("undo restores a deleted module mapping", "P4: undo entries hold only the library's file name, and the "
-	    "change has already been saved to that file, so undo re-reads the changed library.",
+	// Regression test. The bug it caught (P4): undo entries held only the library's file name, and the change had
+	// already been saved to that file, so undo re-read the changed library.
+	reg("undo restores a deleted module mapping", nullptr,
 	    &Cases<M>::undoRestoresLibraryChange);
 	// Regression test. The bug it caught (P5): each module kept its own copy of the library and rewrote the whole
 	// file on save, so the last module to save won.

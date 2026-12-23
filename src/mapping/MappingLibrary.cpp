@@ -198,4 +198,44 @@ bool MappingLibrary::writeFile(const std::string& path, const std::string& plugi
 	return true;
 }
 
+void LibraryChange::undo() {
+	apply(after, before);
+}
+
+void LibraryChange::redo() {
+	apply(before, after);
+}
+
+void LibraryChange::apply(const std::map<MappingKey, MemModule>& from, const std::map<MappingKey, MemModule>& to) {
+	for (const auto& it : from) library->entries.erase(it.first);
+	for (const auto& it : to) library->entries[it.first] = it.second;
+	if (!path.empty()) library->writeFile(path);
+}
+
+LibraryChange* LibraryChange::between(const std::string& name, const std::shared_ptr<MappingLibrary>& library,
+                                      const std::string& path, const std::map<MappingKey, MemModule>& was) {
+	LibraryChange* h = new LibraryChange;
+	for (const auto& it : was) {
+		auto now = library->entries.find(it.first);
+		if (now == library->entries.end()) {
+			h->before[it.first] = it.second;
+		}
+		else if (!(now->second == it.second)) {
+			h->before[it.first] = it.second;
+			h->after[it.first] = now->second;
+		}
+	}
+	for (const auto& it : library->entries) {
+		if (!was.count(it.first)) h->after[it.first] = it.second;
+	}
+	if (h->before.empty() && h->after.empty()) {
+		delete h;
+		return nullptr;
+	}
+	h->name = name;
+	h->library = library;
+	h->path = path;
+	return h;
+}
+
 } // namespace RSBATechModules

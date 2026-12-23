@@ -81,3 +81,34 @@ TEST("MappingLibrary: a save that fails leaves the file as it was") {
 	rack::system::remove(out + ".tmp");
 	std::remove(out.c_str());
 }
+
+// P4 (phase 2): the undo step of a library change holds the entries it changed.
+TEST("MappingLibrary: undo of an import restores the replaced entry, redo the imported one") {
+	using RSBATechModules::LibraryChange;
+	using RSBATechModules::MappingKey;
+	using RSBATechModules::MemModule;
+	auto library = std::make_shared<MappingLibrary>();
+	MemModule old;
+	old.moduleName = "Old";
+	library->entries[MappingKey("P", "M")] = old;
+	library->entries[MappingKey("P", "Same")] = MemModule();
+	std::map<MappingKey, MemModule> was = library->entries;
+
+	MemModule imported;
+	imported.moduleName = "Imported";
+	library->entries[MappingKey("P", "M")] = imported;
+	library->entries[MappingKey("P", "New")] = MemModule();
+
+	std::unique_ptr<LibraryChange> h(LibraryChange::between("import mappings", library, "", was));
+	CHECK(h != nullptr);
+	if (!h) return;
+	CHECK_EQ(h->before.size(), (size_t)1); // only what changed: M, and New (added)
+	CHECK_EQ(h->after.size(), (size_t)2);
+	h->undo();
+	CHECK_EQ(library->entries.size(), (size_t)2);
+	CHECK_EQ(library->entries[MappingKey("P", "M")].moduleName, std::string("Old"));
+	h->redo();
+	CHECK_EQ(library->entries.size(), (size_t)3);
+	CHECK_EQ(library->entries[MappingKey("P", "M")].moduleName, std::string("Imported"));
+	CHECK(LibraryChange::between("nothing", library, "", library->entries) == nullptr);
+}

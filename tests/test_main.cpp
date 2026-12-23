@@ -17,6 +17,8 @@ int main(int argc, char** argv) {
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
 	APP->engine = new rack::engine::Engine; // Rack marks this internal; fine for a test harness.
 #pragma GCC diagnostic pop
+	// Undo history, for the tests of the modules' undo steps.
+	APP->history = new rack::history::State;
 
 	int passed = 0, failed = 0, knownBugs = 0, fixedBugs = 0;
 

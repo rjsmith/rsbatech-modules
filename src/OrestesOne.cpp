@@ -1341,8 +1341,9 @@ struct OrestesOneModule : Module {
      */
     void autoMapAllModules(bool skipPremappedModules) {
 
-    	// Get snapshot of current state
+    	// Get snapshot of current state, and of the library, which automapping adds to
 		json_t* currentStateJ = toJson();
+		std::map<MappingKey, MemModule> was = library->entries;
 
     	// Iterate over every module in the rack
         std::list<Widget*> modules = APP->scene->rack->getModuleContainer()->children;
@@ -1383,12 +1384,17 @@ struct OrestesOneModule : Module {
         // Update saved mapping library file
         expMemSaveLibrary();
 
-    	// history::ModuleChange
-		history::ModuleChange* h = new history::ModuleChange;
-		h->name = "automap all modules";
-		h->moduleId = this->id;
-		h->oldModuleJ = currentStateJ;
-		h->newModuleJ = toJson();
+    	// history::ModuleChange, plus the library change (P4)
+		history::ModuleChange* mc = new history::ModuleChange;
+		mc->name = "automap all modules";
+		mc->moduleId = this->id;
+		mc->oldModuleJ = currentStateJ;
+		mc->newModuleJ = toJson();
+		history::ComplexAction* h = new history::ComplexAction;
+		h->name = mc->name;
+		h->push(mc);
+		LibraryChange* lc = LibraryChange::between(mc->name, library, autosaveMappingLibrary ? midiMapLibraryFilename : "", was);
+		if (lc) h->push(lc);
 		APP->history->push(h);
 
     }
@@ -1435,52 +1441,31 @@ struct OrestesOneModule : Module {
 		library->entries[MappingKey(pluginSlug, moduleSlug)] = m;
 	}
 
+	/**
+	 * Makes a change to the library and records an undo step holding the entries it changed (P4).
+	 * forceSave: the caller saves the library even when autosave is off, so undo and redo save it too.
+	 */
+	template <typename F>
+	void changeLibrary(const std::string& name, bool forceSave, F change) {
+		std::map<MappingKey, MemModule> was = library->entries;
+		change();
+		bool saves = forceSave || autosaveMappingLibrary;
+		LibraryChange* h = LibraryChange::between(name, library, saves ? midiMapLibraryFilename : "", was);
+		if (h) APP->history->push(h);
+	}
+
 	void expMemDelete(std::string pluginSlug, std::string moduleSlug) {
-		json_t* currentStateJ = toJson();
-
-		if (library->entries.erase(MappingKey(pluginSlug, moduleSlug))) {
-
-			// history::ModuleChange
-			history::ModuleChange* h = new history::ModuleChange;
-			h->name = "delete module mappings";
-			h->moduleId = this->id;
-			h->oldModuleJ = currentStateJ;
-			h->newModuleJ = toJson();
-			APP->history->push(h);
-		}
+		changeLibrary("delete module mappings", false, [&]() {
+			library->entries.erase(MappingKey(pluginSlug, moduleSlug));
+		});
 	}
 
 	/* Delete all mapped modules belonging to same plugin, add to undo history */
 	void expMemPluginDelete(std::string pluginSlug) {
-		json_t* currentStateJ = toJson();
-
-		library->erasePlugin(pluginSlug);
-
-		// history::ModuleChange
-		history::ModuleChange* h = new history::ModuleChange;
-		h->name = "delete plugin mappings";
-		h->moduleId = this->id;
-		h->oldModuleJ = currentStateJ;
-		h->newModuleJ = toJson();
-		APP->history->push(h);
-		
+		changeLibrary("delete plugin mappings", false, [&]() {
+			library->erasePlugin(pluginSlug);
+		});
 	}
-
-    /* Delete all mapped modules, add to undo history */
-    void expMemPluginDeleteAll() {
-        json_t* currentStateJ = toJson();
-
-        resetMap();
-
-        // history::ModuleChange
-        history::ModuleChange* h = new history::ModuleChange;
-        h->name = "clear all plugin mappings";
-        h->moduleId = this->id;
-        h->oldModuleJ = currentStateJ;
-        h->newModuleJ = toJson();
-        APP->history->push(h);
-        
-    }
 
 	/**
 	 * Store current mapping parameters as restorable rack-level mapping

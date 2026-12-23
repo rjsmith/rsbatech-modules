@@ -53,6 +53,11 @@ struct MemParam {
 	float min = 0.f;
 	float max = 1.f;
 	int64_t moduleId = -1; // Only used for storing rack mapping parameters
+
+	bool operator==(const MemParam& o) const {
+		return paramId == o.paramId && nprn == o.nprn && nprnMode == o.nprnMode && label == o.label
+			&& midiOptions == o.midiOptions && slew == o.slew && min == o.min && max == o.max && moduleId == o.moduleId;
+	}
 };
 
 /** One module's mapping. Holds its parameters by value, so copies are safe (M4). */
@@ -65,6 +70,10 @@ struct MemModule {
 	void reset() {
 		paramMap.clear();
 		for (auto& it : pageLabels) it.clear();
+	}
+	bool operator==(const MemModule& o) const {
+		return pluginName == o.pluginName && moduleName == o.moduleName && autoMapped == o.autoMapped
+			&& paramMap == o.paramMap && pageLabels == o.pageLabels;
 	}
 
 };

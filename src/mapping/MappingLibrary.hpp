@@ -53,4 +53,26 @@ struct MappingLibrary {
 	bool writeFile(const std::string& path, const std::string& pluginSlug = "", size_t jsonFlags = 0) const;
 };
 
+/**
+ * The undo step of a library change: the entries it changed, as they were and as they are (P4). Undo and redo
+ * also save the library to path, if the change was saved.
+ */
+struct LibraryChange : history::Action {
+	std::shared_ptr<MappingLibrary> library;
+	std::string path;
+	/** The changed entries as they were. A key that is only in `after` was added. */
+	std::map<MappingKey, MemModule> before;
+	/** The changed entries as they are. A key that is only in `before` was removed. */
+	std::map<MappingKey, MemModule> after;
+
+	void undo() override;
+	void redo() override;
+	/** The undo step from `was` to the library's entries now; nullptr if nothing changed. */
+	static LibraryChange* between(const std::string& name, const std::shared_ptr<MappingLibrary>& library,
+	                              const std::string& path, const std::map<MappingKey, MemModule>& was);
+
+private:
+	void apply(const std::map<MappingKey, MemModule>& from, const std::map<MappingKey, MemModule>& to);
+};
+
 } // namespace RSBATechModules

@@ -689,19 +689,14 @@ struct PyladesWidget : ThemedModuleWidget<PyladesModule>, ParamWidgetContextExte
 			json_decref(moduleJ);
 		});
 
-		json_t* currentStateJ = toJson();
-		if (mergeMidiMapPreset_convert(moduleJ, skipPremappedModules) == 0) {
+		int imported = 0;
+		module->changeLibrary("import mappings", true, [&]() {
+			imported = mergeMidiMapPreset_convert(moduleJ, skipPremappedModules);
+		});
+		if (imported == 0) {
 			DEBUG("No modules were imported from file");
 			return;
 		}
-
-		// history::ModuleChange
-		history::ModuleChange* h = new history::ModuleChange;
-		h->name = "import mappings";
-		h->moduleId = module->id;
-		h->oldModuleJ = currentStateJ;
-		h->newModuleJ = toJson();
-		APP->history->push(h);
 
 		module->expMemSaveLibrary(true);
 	}
@@ -737,17 +732,12 @@ struct PyladesWidget : ThemedModuleWidget<PyladesModule>, ParamWidgetContextExte
 			return;
 		}
 
-		json_t* currentStateJ = toJson();
-		if (mergeMidiMapPreset_convert(libraryJ, skipPremappedModules) == 0)
+		int imported = 0;
+		module->changeLibrary("import mappings from factory library", false, [&]() {
+			imported = mergeMidiMapPreset_convert(libraryJ, skipPremappedModules);
+		});
+		if (imported == 0)
 			return;
-
-		// history::ModuleChange
-		history::ModuleChange* h = new history::ModuleChange;
-		h->name = "import mappings from factory library";
-		h->moduleId = module->id;
-		h->oldModuleJ = currentStateJ;
-		h->newModuleJ = toJson();
-		APP->history->push(h);
 
 		module->expMemSaveLibrary();
 	}

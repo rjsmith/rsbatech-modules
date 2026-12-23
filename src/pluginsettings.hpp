@@ -7,7 +7,7 @@ This file was copied from https://github.com/stoermelder/vcvrack-packone
 struct OrestesSettings {
 	int panelThemeDefault = -1;
 
-	json_t* mbModelsJ;
+	json_t* mbModelsJ = nullptr;
 	float mbV1zoom = 0.85f;
 	int mbV1sort = 0;
 	bool mbV1hideBrands = false;
