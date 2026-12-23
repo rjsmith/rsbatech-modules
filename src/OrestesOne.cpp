@@ -34,11 +34,6 @@ struct E1MidiOutput : OrestesOneOutput {
 	std::array<int, MAX_CHANNELS> lastNPRNValues{};
     midi::Message m;
 
-    static bool invalidASCIIChar (unsigned char c) 
-    {  
-        return c >= 128;
-    } 
-
     E1MidiOutput() {
 		reset();
 		m.bytes.reserve(512);
@@ -100,16 +95,14 @@ struct E1MidiOutput : OrestesOneOutput {
     */
    void changeE1Module(const std::string moduleDisplayName, float moduleY, float moduleX, int maxNprnId, const std::array<std::string, MAX_PAGES>& pageLabels) {
         // Truncate module name to keep string length less than 128 characters
-        auto raw = string::f("changeE1Module(\"%s\", %g, %g, %d)", moduleDisplayName.substr(0, 50).c_str(), moduleY, moduleX, maxNprnId);
-        stripUnicode(raw);
+        auto raw = string::f("changeE1Module(%s, %g, %g, %d)", luaString(moduleDisplayName, 50).c_str(), moduleY, moduleX, maxNprnId);
         sendE1ExecuteLua(raw.c_str());
 
         // Send page labels, if any defined, as separate lua command messages
         for (int i = 0; i < MAX_PAGES; i++) {
             std::string pageLabel = pageLabels[i];
             if (!pageLabel.empty()) {
-                auto raw = string::f("changePageLabel(\"%s\", %d)", pageLabel.substr(0, 100).c_str(), i + 1);
-                stripUnicode(raw);
+                auto raw = string::f("changePageLabel(%s, %d)", luaString(pageLabel, 100).c_str(), i + 1);
                 sendE1ExecuteLua(raw.c_str());
             } 
         }   
@@ -151,8 +144,7 @@ struct E1MidiOutput : OrestesOneOutput {
         // to workround an Electra One issue in the beta 3.7 firmware.  This may get fixed, but
         // truncating a module disply name to max 30 characters makes sense as a longer string will not display very well 
         // on the E1 module grid buttons.
-        auto raw = string::f("mappedMI(\"%s\", %g, %g)", m.getModuleDisplayName().substr(0, 15).c_str(), m.getY(), m.getX());
-        stripUnicode(raw);
+        auto raw = string::f("mappedMI(%s, %g, %g)", luaString(m.getModuleDisplayName(), 15).c_str(), m.getY(), m.getX());
         sendE1ExecuteLua(raw.c_str());
     }
 
@@ -161,7 +153,7 @@ struct E1MidiOutput : OrestesOneOutput {
     }
 
     void sendOrestesOneVersion(std::string o1Version) {
-        auto raw = string::f("o1Version(\"%s\")", o1Version.c_str());
+        auto raw = string::f("o1Version(%s)", luaString(o1Version).c_str());
         sendE1ExecuteLua(raw.c_str());
 
     } 
@@ -254,11 +246,19 @@ struct E1MidiOutput : OrestesOneOutput {
     }
 
     /**
-     * Utility function to remove non-ASCII-compatible unicode characters from strings sent to E1 in an execute LUA command
+     * Quotes text as a Lua string literal for an execute Lua command: keeps at most maxLength characters
+     * of text, drops non-ASCII bytes, escapes \ and ", and turns control characters into spaces.
+     * Truncates before escaping, so an escape is never cut in half.
      */
-    void stripUnicode(std::string & str) 
-    { 
-        str.erase(std::remove_if(str.begin(),str.end(), E1MidiOutput::invalidASCIIChar), str.end());  
+    static std::string luaString(const std::string& text, size_t maxLength = std::string::npos)
+    {
+        std::string s = "\"";
+        for (unsigned char c : text.substr(0, maxLength)) {
+            if (c >= 128) continue;
+            if (c == '\\' || c == '"') s += '\\';
+            s += (c < 32 || c == 127) ? ' ' : (char) c;
+        }
+        return s + "\"";
     }
 
 };

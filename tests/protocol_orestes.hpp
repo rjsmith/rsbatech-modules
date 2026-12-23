@@ -263,20 +263,29 @@ TEST("Orestes-One protocol: Lua commands for module change and module list are 7
 	CHECK_EQ(Recorder::lua(rec.sent[6]), std::string("endMML()"));
 }
 
-KNOWN_BUG("Orestes-One protocol: quotes, backslashes and line breaks in names are escaped in Lua commands",
-          "R3: changeE1Module(), changePageLabel() and mappedMI() put module names and page labels into a "
-          "Lua \"...\" string with string::f() and no escaping, so a quote or backslash breaks the command "
-          "or runs other Lua on the E1.") {
+// Regression test. The bug it caught: R3: changeE1Module(), changePageLabel() and mappedMI() put module names
+// and page labels into a Lua "..." string with string::f() and no escaping, so a quote or backslash broke the
+// command or ran other Lua on the E1.
+TEST("Orestes-One protocol: quotes, backslashes and line breaks in names are escaped in Lua commands") {
 	E1MidiOutput out;
 	Recorder rec(out);
 	std::array<std::string, MAX_PAGES> labels{{"Say \"hi\"", "back\\", "two\nlines", "", "", ""}};
 	out.changeE1Module("Mod \"X\"", 1, 2, 3, labels);
-	std::vector<RackMappedModuleListItem> list{{"k", "dir\\", 1, 2}};
+	std::vector<RackMappedModuleListItem> list{{"k", "dir\\", 1, 2}, {"k2", "123456789012345\"", 3, 4}};
 	out.sendModuleList(list.begin(), list.end());
 	for (auto& b : rec.sent) {
 		std::string cmd = Recorder::lua(b);
 		if (!wellFormedLuaCall(cmd)) test::fail(__FILE__, __LINE__, "not a well-formed Lua call: " + cmd);
 	}
+	CHECK_EQ(rec.sent.size(), 8u);
+	if (rec.sent.size() != 8u) return;
+	CHECK_EQ(Recorder::lua(rec.sent[0]), std::string("changeE1Module(\"Mod \\\"X\\\"\", 1, 2, 3)"));
+	CHECK_EQ(Recorder::lua(rec.sent[1]), std::string("changePageLabel(\"Say \\\"hi\\\"\", 1)"));
+	CHECK_EQ(Recorder::lua(rec.sent[2]), std::string("changePageLabel(\"back\\\\\", 2)"));
+	CHECK_EQ(Recorder::lua(rec.sent[3]), std::string("changePageLabel(\"two lines\", 3)"));
+	CHECK_EQ(Recorder::lua(rec.sent[5]), std::string("mappedMI(\"dir\\\\\", 1, 2)"));
+	// The quote is the 16th character, so it is cut off before escaping rather than leaving a stray backslash.
+	CHECK_EQ(Recorder::lua(rec.sent[6]), std::string("mappedMI(\"123456789012345\", 3, 4)"));
 }
 
 // Counts jansson allocations that have not been freed.
