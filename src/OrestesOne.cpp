@@ -29,7 +29,7 @@ struct E1Link : ControllerLink {
 	std::array<int, MAX_CHANNELS> lastNPRNValues{};
 	/** Message buffer for sends from the engine thread */
 	midi::Message m;
-	/** Message buffer for beginModuleChange(), which is called from the UI thread */
+	/** Message buffer for beginModuleChange() and sendModuleList(), which are called from the UI thread */
 	midi::Message uiMessage;
 
 	E1Link(midi::Output& valueOutput, midi::Output& ctrlOutput) : valueOutput(valueOutput), ctrlOutput(ctrlOutput) {
@@ -132,7 +132,7 @@ struct E1Link : ControllerLink {
    }
 
     void startMappedModuleList() {
-        sendE1ExecuteLua(m, "startMML()");
+        sendE1ExecuteLua(uiMessage, "startMML()");
     }
 
     void mappedModuleInfo(const RackMappedModuleListItem& module) {
@@ -141,11 +141,11 @@ struct E1Link : ControllerLink {
         // truncating a module disply name to max 30 characters makes sense as a longer string will not display very well 
         // on the E1 module grid buttons.
         auto raw = string::f("mappedMI(%s, %g, %g)", luaString(module.getModuleDisplayName(), 15).c_str(), module.getY(), module.getX());
-        sendE1ExecuteLua(m, raw.c_str());
+        sendE1ExecuteLua(uiMessage, raw.c_str());
     }
 
     void endMappedModuleList() {
-         sendE1ExecuteLua(m, "endMML()");
+         sendE1ExecuteLua(uiMessage, "endMML()");
     }
 
     void sendVersion(const std::string& o1Version) override {

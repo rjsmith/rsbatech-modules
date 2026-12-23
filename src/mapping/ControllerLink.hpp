@@ -18,6 +18,7 @@ struct ControllerLink {
 	                               int maxNprn, const std::array<std::string, MAX_PAGES>& pageLabels) = 0;
 	/** Tells the controller that a module change, and the values sent for it, are complete. */
 	virtual void endModuleChange() = 0;
+	/** Called from the UI thread. */
 	virtual void sendModuleList(const std::vector<RackMappedModuleListItem>& modules) = 0;
 	virtual void sendVersion(const std::string& version) = 0;
 	/** Forgets the values sent, so the next value to each control is sent even if it is unchanged. */

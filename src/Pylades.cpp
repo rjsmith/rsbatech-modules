@@ -88,13 +88,13 @@ struct OscLink : ControllerLink {
 		if (moduleRef.sending) {
 			
 	        // 1. Send a startmml message
-			queueBundle(TheModularMind::OscSender::ENGINE, [&](osc::OutboundPacketStream& p) {
+			queueBundle(TheModularMind::OscSender::UI, [&](osc::OutboundPacketStream& p) {
 				p << osc::BeginMessage("/module/startmml") << osc::EndMessage;
 			});
 
 	        // 2. Send a OscMessage for each mapped module, 10 to a bundle
 	        for (size_t first = 0; first < modules.size(); first += 10) {
-				queueBundle(TheModularMind::OscSender::ENGINE, [&](osc::OutboundPacketStream& p) {
+				queueBundle(TheModularMind::OscSender::UI, [&](osc::OutboundPacketStream& p) {
 					for (size_t i = first; i < modules.size() && i < first + 10; i++) {
 						const RackMappedModuleListItem& m = modules[i];
 						p << osc::BeginMessage("/module/mappedmodule")
@@ -108,7 +108,7 @@ struct OscLink : ControllerLink {
 	        }
 
 	        // 3. Finish with a endMappedModuleList OscMessage
-			queueBundle(TheModularMind::OscSender::ENGINE, [&](osc::OutboundPacketStream& p) {
+			queueBundle(TheModularMind::OscSender::UI, [&](osc::OutboundPacketStream& p) {
 				p << osc::BeginMessage("/module/endmml") << osc::EndMessage;
 			});
 

@@ -326,6 +326,7 @@ struct OrestesOneWidget : ThemedModuleWidget<OrestesOneModule>, ParamWidgetConte
 
 			// Load the mapping library here, on the UI thread, when the module asks for it
 			module->loadLibraryIfNeeded();
+			module->stepUi();
 
 		
 		}

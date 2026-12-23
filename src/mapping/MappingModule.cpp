@@ -104,12 +104,8 @@ void MappingModule::sendFeedback(int id) {
 
    if (id >= mapLen) return;
    // Update E1 control with mapped parameter name and value
-   if (paramHandles[id].moduleId < 0) return;
-
-   ModuleWidget* mw = APP->scene->rack->getModule(paramHandles[id].moduleId);
-   if (!mw) return;
-
-   Module* m = mw->getModule();
+   // The engine keeps the mapped module in the handle: no need to look in the rack's widgets (T1)
+   Module* m = paramHandles[id].module;
    if (!m) return;
    //idx of parameter in target module
    int paramId = paramHandles[id].paramId;
@@ -315,9 +311,9 @@ void MappingModule::processMappings(float sampleTime, bool stepParameterChange, 
 					lastValueInIndicate[id] = nprns[id].getValue();
 					indicate = true;
 				}
-				if (indicate) {
-					ModuleWidget* mw = APP->scene->rack->getModule(paramQuantity->module->id);
-					paramHandles[id].indicate(mw);
+				// stepUi() shows it, on the UI thread, which owns the rack's widgets (T1)
+				if (indicate && !locateQueue.full()) {
+					locateQueue.push(id);
 				}
 			} break;
 		}
@@ -334,11 +330,6 @@ void MappingModule::processMappings(float sampleTime, bool stepParameterChange, 
 }
 
 void MappingModule::processCommands() {
-
-    if (takeCommand(CMD_LIST_MODULES)) {
-        sendMappedModulesList();
-        return;
-    }
 
     if (takeCommand(CMD_VERSION_POLL)) {
     	// Send the OrestesOne plugin version to E1
@@ -366,6 +357,7 @@ void MappingModule::sendMappedModulesList() {
     // Scan over all rack modules, determine if each is parameter-mapped
     for (; it != modules.end(); it++) {
         ModuleWidget* mw = dynamic_cast<ModuleWidget*>(*it);
+        if (!mw || !mw->module) continue;
         Module* m = mw->module;
         if (expMemTest(m)) {
             // Add module to mapped module list
@@ -383,6 +375,19 @@ void MappingModule::sendMappedModulesList() {
 
     link->sendModuleList(mappedModuleList);
 
+}
+
+void MappingModule::stepUi() {
+	// The controller asked for the list of mapped modules
+	if (takeCommand(CMD_LIST_MODULES)) {
+		sendMappedModulesList();
+	}
+	// Locate mode: show and blink the mapped parameters the controller moved
+	while (!locateQueue.empty()) {
+		int id = locateQueue.shift();
+		ModuleWidget* mw = paramHandles[id].moduleId >= 0 ? APP->scene->rack->getModule(paramHandles[id].moduleId) : nullptr;
+		paramHandles[id].indicate(mw);
+	}
 }
 
 void MappingModule::resendFeedback() {

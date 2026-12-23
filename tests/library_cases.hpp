@@ -70,13 +70,32 @@ struct Cases {
 
 	static void parameterOutOfRange(const char* slug) {
 		// The module has 2 parameters; the entry maps parameter 500 on NRPN 0. Parameter 0 is on no NRPN, so
-		// processMappings() skips it: its feedback would need APP->scene, which the fixture doesn't have.
+		// processMappings() skips it.
 		std::string how = applyInChild<M>(slug, "Small", 2, entryJson("Small", {{0, -1}, {500, 0}}), [](M* m) {
 			for (int i = 0; i < RSBATechModules::MAX_CHANNELS; i++)
 				if (m->paramHandles[i].paramId == 500) _exit(3);
 			m->processMappings(1.f / 48000.f, true, true);
 		});
 		if (!how.empty()) test::fail(__FILE__, __LINE__, "entry mapping parameter 500 of a 2-parameter module: " + how);
+	}
+
+	static void feedbackWithoutWidgets(const char* slug) {
+		// Parameter 0 on NRPN 3. The fixture has no APP->scene, so feedback that looks the module up in the
+		// rack's widgets crashes; feedback that uses the engine's handle doesn't.
+		std::string how = applyInChild<M>(slug, "Small", 2, entryJson("Small", {{0, 3}}), [](M* m) {
+			if (m->paramHandles[0].module == nullptr) _exit(3);
+			m->processMappings(1.f / 48000.f, true, true);
+			m->sendFeedback(0);
+		});
+		if (!how.empty()) test::fail(__FILE__, __LINE__, "sending feedback for a mapped parameter: " + how);
+	}
+
+	static void moduleListLeftToUi(const char* slug) {
+		test::ModuleFixture f(slug);
+		std::unique_ptr<M> m(f.create<M>());
+		m->requestCommand(RSBATechModules::MappingModule::CMD_LIST_MODULES);
+		m->processCommands();
+		CHECK(m->hasCommand(RSBATechModules::MappingModule::CMD_LIST_MODULES));
 	}
 };
 
@@ -95,6 +114,12 @@ void registerLibraryTests(const std::string& n, const char* slug) {
 	// Regression test. The bug it caught (L3): expMemApply() mapped the entry's "p" without checking it against
 	// the module's parameter count; processMappings() then read module->paramQuantities[p] past the end.
 	reg("a library entry for a parameter the module doesn't have is skipped", nullptr, &Cases<M>::parameterOutOfRange);
+	// Regression test. The bug it caught (T1, phase 1): feedback looked the mapped module up in the rack's
+	// widgets (APP->scene) on the engine thread, while the UI thread changes them.
+	reg("feedback for a mapped parameter doesn't read the rack's widgets", nullptr, &Cases<M>::feedbackWithoutWidgets);
+	// T1, T7 (phase 1): the module list reads the rack's widgets and the library, so the engine thread
+	// leaves it to stepUi() on the UI thread.
+	reg("the engine thread leaves the module list to the UI thread", nullptr, &Cases<M>::moduleListLeftToUi);
 }
 
 } // namespace library

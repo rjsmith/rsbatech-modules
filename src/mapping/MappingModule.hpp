@@ -116,6 +116,8 @@ struct MappingModule : Module {
 	int lastValueOut[MAX_CHANNELS];
 
 	dsp::RingBuffer<int, 8> overlayQueue;
+	/** Slots for stepUi() to show in locate mode; pushed by the engine thread */
+	dsp::RingBuffer<int, 64> locateQueue;
 	/** [Stored to Json] */
 	bool overlayEnabled;
 
@@ -199,7 +201,11 @@ struct MappingModule : Module {
     /**
      * Build list of mapped Rack modules and transmit to E1
      */
+	/** Builds the list of mapped modules from the rack's widgets and sends it. UI thread only. */
 	void sendMappedModulesList();
+	/** The work the engine thread asks the UI thread to do: the module list and locate mode (T1, T7).
+	 *  Called from the widget's step(). */
+	void stepUi();
 
 	void resendFeedback();
 
