@@ -1,0 +1,177 @@
+# Work order for the code review findings
+
+One sequence of work and testing that addresses every finding from the eight review phases, with as
+few manual tests as possible.
+
+| Phase | Report | Findings |
+| --- | --- | --- |
+| 1 Threading | [phase1-threading.md](phase1-threading.md) | T1-T9 |
+| 2 Saving and loading | [phase2-persistence.md](phase2-persistence.md) | P1-P10 |
+| 3 Controller protocols | [phase3-protocol.md](phase3-protocol.md) | R1-R8 |
+| 4 Parity | [phase4-parity.md](phase4-parity.md) | Q1-Q5, plus the shared-code refactoring proposal |
+| 5 Memory | [phase5-memory.md](phase5-memory.md) | M1-M6 |
+| 6 UI, build, CI | [phase6-ui-build.md](phase6-ui-build.md) | U1-U4, B1, C1-C2, `authorEmail` |
+| 7 Electra One preset | [phase7-electra-one.md](phase7-electra-one.md) | E1-E9 |
+| 8 Mapping libraries | [phase8-libraries.md](phase8-libraries.md) | L1-L7, plus the library size suggestions |
+
+AGENTS.md says not to fix a known bug without the maintainer's agreement. Agreeing a stage below counts
+as agreement for the findings in it.
+
+## Principles
+
+- **Decisions first, in one sitting.** Five findings can't be fixed until a behaviour is chosen, and the
+  shared code forces one choice for each.
+- **Small fixes that already have tests go first, into 2.1.10.** Each turns a `KNOWN_BUG` into a passing
+  `TEST`, so the tests guard correct behaviour before the refactoring starts.
+- **Shared logic is fixed once, during the phase 4 refactoring, not twice before it.** Persistence,
+  library, threading and widget fixes each land in the refactoring step that moves that code into shared
+  code. Fixing them before would mean writing each fix twice and then merging.
+- **Threading comes late.** Those fixes need the shared base, and they are checked by the ThreadSanitizer
+  stress tests, not by hand.
+- **Manual testing happens only before each release**, with one checklist used both times. Everything
+  else is checked by `make test`, `make -C tests asan`, `leaks` and `tsan`, the CI builds, and the E1's
+  own tests.
+
+## Stages
+
+### Stage 0: Decisions (no code)
+
+| Decision | Findings | Suggestion |
+| --- | --- | --- |
+| One full-scale value for both modules and the TouchOSC layout | Q2, R7 | 16383 everywhere |
+| Whether a module forgets the controller's last value after sending | Q4 | |
+| Whether Initialize resets Pylades' network settings | Q5 | |
+| Whether to change the E1-to-plugin SysEx manufacturer id | R8 | A protocol break: 2.2.0 and a new `E1_PRESET_VERSION` |
+| The automap NRPN scheme | E1 | NRPN = i + i/36, capped at 216 |
+| Remove theme 2, or add bright panels (the panel artwork is CC BY-NC-ND) | U3 | |
+| The host-name length limit | U2 | |
+| The `authorEmail` spelling | manifest | |
+
+The R8 decision sets the version of the second release (2.1.11 or 2.2.0).
+
+### Stage 1: 2.1.10 data and documentation
+
+- L6: the three missing `[MAP]` lines in `CHANGELOG.md`.
+- L1: remap the 10 modules with a shared NRPN, in Rack. Re-export each plugin and regenerate the factory
+  library.
+- L4: re-export VCV-Pro, so the Compressor has a per-plugin file.
+- L5: `git mv` the two misnamed files.
+- `authorEmail` in `plugin.json`.
+- The check skipped in phase 8: every mapped plugin and module slug against the locally installed
+  plugins.
+
+**Check:** `make test`. The L1, L4 and L5 known bugs become `TEST`.
+
+### Stage 2: 2.1.10 small code fixes, both modules
+
+- Q1, Q3: initialise `scrollToModule`, `receiving` and `sending`.
+- M1, M2, M3, R4: the leaks and the wrong-module save.
+- One guard block in `expMemApply()` and `dataFromJson()`, covering P7, L2 and L3 together: stop at 300
+  entries, skip parameters the module doesn't have, range-check NRPNs.
+- P1: one helper for reading text fields.
+- P6: keep rack mappings on NRPN 299.
+- R1, R2, R5, R6: input checks on SysEx and OSC.
+- B1: the compiler warnings.
+- U4: the log noise.
+- U1: consume the learn hotkey.
+
+**Check:** `make test`, `asan` and `leaks`. About 25 known bugs become `TEST`.
+
+### Stage 3: CI, then release 2.1.10
+
+- C1, C2: update and pin the workflow actions. The next push's CI builds must pass on all four platforms.
+- **Manual session 1** (below), then tag `v2.1.10`.
+
+### Stage 4: Refactoring steps 1-2: shared constants and `MappingLibrary`
+
+- Apply the Q2 decision (one full-scale constant).
+- In `MappingLibrary`:
+  - P2, P3: validate before replacing; never write over a file that failed to load.
+  - P9: save to a temporary file and rename it over the library.
+  - P8: load the library off the engine lock.
+  - P4: undo of library changes.
+  - P5: one shared library per file, which also removes M1's per-module copies (phase 8, "Library size").
+  - P10: the small leaks.
+- M4, M6: ownership cleanup.
+
+**Check:** the persistence and memory tests. Add the lock-hold measurement from phase 8's library size
+section as a test, so the P8 dropout can't come back.
+
+### Stage 5: Refactoring step 3: `E1Link` and `OscLink`
+
+- R3: escape Lua strings. This also fixes E4.
+- R8: the minor protocol items.
+- T4, T5, T6, U2: the Pylades socket and thread fixes.
+- T2: a send queue, so sending leaves the engine thread.
+
+**Check:** the protocol tests, and ThreadSanitizer is clean for T4 and T5.
+
+### Stage 6: Refactoring steps 4-5: `MappingModule` and shared persistence
+
+- T1, T3, T7, T8, T9.
+- The Q4 and Q5 decisions.
+- The E1 automap scheme.
+
+**Check:** the full ThreadSanitizer stress suite is clean. From here it is a permanent gate.
+
+### Stage 7: Refactoring step 6: the shared widget template
+
+- L7, with the grouped "A-C", "D-F", ... library menus.
+- U2: the host field length.
+- U3.
+- The rest of U4: page labels cut by bytes, label undo.
+- M5: menu items that outlive their module.
+- The Q5 dead code, and the unused `OrestesPort` and `OscController`.
+
+### Stage 8: Refactoring step 7: test restructure
+
+- Shared logic tested once, against a fake controller link.
+- The parity tests are retired; the persistence key test stays.
+
+### Stage 9: Controller files
+
+These can be prepared in parallel with stages 4-8 and pushed together with stage 6 or later.
+
+- **E1 preset** (`electra-one/`), following `electra-one/CLAUDE.md`:
+  - E9 first: write `main-tests.lua`.
+  - Then E2, E3, E5, E6, E7 and E8 in one preset revision.
+  - The manufacturer id too, if R8 changed it.
+- **TouchOSC layout:** R7, the scale set to the Q2 value.
+
+**Check:** each push from the Electra One desktop app runs `main-tests.lua` on the controller. That needs
+the E1 connected, but no manual steps.
+
+### Stage 10: Release 2.1.11, or 2.2.0 if R8 changed the id
+
+- **Manual session 2** (below), then tag.
+
+### Afterwards
+
+The planned phase from phase 8: an automap that learns from the factory library.
+
+## Manual tests
+
+These are the only manual tests. Everything else is automated.
+
+### Session 1 (2.1.10, about 20 minutes)
+
+1. With a fresh Rack user folder, add Orestes-One and check that the factory library loads.
+2. Map a module from the E1, and check that values move both ways.
+3. Do the same from TouchOSC with Pylades.
+4. Press the learn hotkey, and check that the module isn't duplicated (U1).
+5. Save a mapping, restart Rack, and check that it is still there.
+6. Select two of the remapped L1 modules, and check that each parameter has its own control.
+
+### Session 2 (final release)
+
+Session 1 again, plus:
+
+- On a fresh E1 slot, the preset's settings start **on** (E2).
+- Page 4, knob 9 on the E1 follows Rack (E3).
+- A full-scale TouchOSC fader matches the parameter (R7).
+- One undo while audio plays, with no dropout (P8 is also tested automatically, so this is just a quick
+  listen).
+- A look at the grouped library menus.
+
+Windows and Linux get CI builds only. If they should be run for real, one user smoke test of session 1
+on Windows covers it.
