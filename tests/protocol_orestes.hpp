@@ -284,9 +284,9 @@ static long liveJsonAllocs = 0;
 static void* countingMalloc(size_t n) { liveJsonAllocs++; return std::malloc(n); }
 static void countingFree(void* p) { if (p) liveJsonAllocs--; std::free(p); }
 
-KNOWN_BUG("Orestes-One protocol: a control update frees its JSON",
-          "R4: sendE1ControlUpdate() never frees the string from json_dumps() and never calls "
-          "json_decref(rootJ), so every control update sent to the E1 leaks, on the engine thread.") {
+// Regression test. The bug it caught: R4: sendE1ControlUpdate() never frees the string from json_dumps() and
+// never calls json_decref(rootJ), so every control update sent to the E1 leaks, on the engine thread.
+TEST("Orestes-One protocol: a control update frees its JSON") {
 	E1MidiOutput out;
 	Recorder rec(out);
 	json_malloc_t oldMalloc;

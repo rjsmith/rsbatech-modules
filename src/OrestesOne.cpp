@@ -80,10 +80,12 @@ struct E1MidiOutput : OrestesOneOutput {
         json_t* rootJ = json_object();
         json_object_set_new(rootJ, "name", json_string(name));
         json_object_set_new(rootJ, "value", valueJ);
-        char* json = json_dumps(rootJ, JSON_COMPACT | JSON_ENSURE_ASCII);
-
-        for( char* it = json; *it; ++it )
-          m.bytes.push_back((uint8_t)*it);
+        // Write the JSON straight into the message, without allocating a string
+        size_t start = m.bytes.size();
+        size_t jsonSize = json_dumpb(rootJ, NULL, 0, JSON_COMPACT | JSON_ENSURE_ASCII);
+        m.bytes.resize(start + jsonSize);
+        json_dumpb(rootJ, (char*) m.bytes.data() + start, jsonSize, JSON_COMPACT | JSON_ENSURE_ASCII);
+        json_decref(rootJ);
 
         // SysEx closing byte
         m.bytes.push_back(0xf7);
@@ -485,6 +487,7 @@ struct OrestesOneModule : Module {
 		for (int id = 0; id < MAX_CHANNELS; id++) {
 			APP->engine->removeParamHandle(&paramHandles[id]);
 		}
+		resetMap();
 	}
 
 	void onReset() override {
@@ -511,6 +514,7 @@ struct OrestesOneModule : Module {
             pageLabels[i].clear();
         }
 		locked = false;
+		scrollToModule = false;
 		midiInput.reset();
 		midiOutput.reset();
 		midiOutput.midi::Output::reset();
@@ -1397,7 +1401,7 @@ struct OrestesOneModule : Module {
 		bool hasParameters = false;
 		for (size_t i = 0; i < MAX_CHANNELS; i++) {
 			if (paramHandles[i].moduleId < 0) continue;
-			if (paramHandles[i].module->model->plugin->slug != pluginSlug && paramHandles[i].module->model->slug == moduleSlug) continue;
+			if (paramHandles[i].module->model->plugin->slug != pluginSlug || paramHandles[i].module->model->slug != moduleSlug) continue;
 			hasParameters = true;
 			module = paramHandles[i].module;
 			MemParam* p = new MemParam;
@@ -1412,7 +1416,10 @@ struct OrestesOneModule : Module {
 			m->paramMap.push_back(p);
 		}
 
-		if (!hasParameters) return; // No mapped parameters, so do not add to map
+		if (!hasParameters) {
+			delete m;
+			return; // No mapped parameters, so do not add to map
+		}
 
 		m->pluginName = module->model->plugin->name;
 		m->moduleName = module->model->name;

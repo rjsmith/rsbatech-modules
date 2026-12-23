@@ -183,19 +183,14 @@ void registerMemoryTests(const std::string& n, const char* slug) {
 		test::registry().push_back(test::Case{name->c_str(), knownBug, [=] { fn(slug); }});
 	};
 	reg("patch load/save and library save/load free all their JSON", nullptr, &Cases<M>::jsonRoundTripFreesEverything);
-	reg("saving one module's mapping saves only that module's parameters", "M3: expMemSave() skips a slot only "
-	    "if its plugin differs AND its module slug matches, so slots mapped to other modules are saved into "
-	    "this module's library entry, and the entry takes the last such module's names.",
-	    &Cases<M>::saveKeepsOnlyThatModule);
+	// Regression test for M3 (phase 5): expMemSave() once saved slots mapped to other modules too.
+	reg("saving one module's mapping saves only that module's parameters", nullptr, &Cases<M>::saveKeepsOnlyThatModule);
 	if (!MEMORY_HEAP_TESTS) return;
 	reg("reloading the library frees the old one", nullptr, &Cases<M>::reloadFreesOldLibrary);
-	reg("destroying a module frees its mapping library", "M1: the destructor only removes the ParamHandles; "
-	    "midiMap holds raw MemModule pointers and is never cleared, so the whole library (about 1.1 MB with "
-	    "the factory library) leaks each time a module is deleted, or a patch is closed or loaded.",
-	    &Cases<M>::destroyFreesLibrary);
-	reg("saving with nothing mapped does not leak", "M2: expMemSave() allocates the MemModule first and "
-	    "returns early, without deleting it, when no parameter is mapped.",
-	    &Cases<M>::saveWithNothingMappedDoesNotLeak);
+	// Regression tests for M1 and M2 (phase 5): the destructor once leaked the whole library, and
+	// expMemSave() leaked its MemModule when nothing was mapped.
+	reg("destroying a module frees its mapping library", nullptr, &Cases<M>::destroyFreesLibrary);
+	reg("saving with nothing mapped does not leak", nullptr, &Cases<M>::saveWithNothingMappedDoesNotLeak);
 }
 
 } // namespace memory

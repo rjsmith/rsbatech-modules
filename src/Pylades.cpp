@@ -318,9 +318,9 @@ private:
 	bool clearMapsOnLoad;
 
 	/** [Stored to JSON] */
-	bool receiving;
+	bool receiving = false;
 	/** [Stored to JSON] */
-	bool sending;
+	bool sending = false;
 
     // Flags to indicate command received from E1 to be processed in widget tick() thread
     bool oscProcessNext;
@@ -453,6 +453,7 @@ private:
 		for (int id = 0; id < MAX_CHANNELS; id++) {
 			APP->engine->removeParamHandle(&paramHandles[id]);
 		}
+		resetMap();
 	}
 
 	void onReset() override {
@@ -1274,7 +1275,7 @@ private:
 		bool hasParameters = false;
 		for (size_t i = 0; i < MAX_CHANNELS; i++) {
 			if (paramHandles[i].moduleId < 0) continue;
-			if (paramHandles[i].module->model->plugin->slug != pluginSlug && paramHandles[i].module->model->slug == moduleSlug) continue;
+			if (paramHandles[i].module->model->plugin->slug != pluginSlug || paramHandles[i].module->model->slug != moduleSlug) continue;
 			hasParameters = true;
 			module = paramHandles[i].module;
 			MemParam* p = new MemParam;
@@ -1289,7 +1290,10 @@ private:
 			m->paramMap.push_back(p);
 		}
 
-		if (!hasParameters) return; // No mapped parameters, so do not add to map
+		if (!hasParameters) {
+			delete m;
+			return; // No mapped parameters, so do not add to map
+		}
 
 		m->pluginName = module->model->plugin->name;
 		m->moduleName = module->model->name;

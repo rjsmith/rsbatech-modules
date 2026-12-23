@@ -17,8 +17,7 @@ struct PyladesParityTraits {
 static int parityRegistered = (parity::registerParityTests<PyladesParityTraits::M, PyladesParityTraits>("Pylades", "Pylades",
 	"Q2 (R7): Pylades sets the 14-bit limits to 0-16384 (constructor and set14bit()); Orestes-One uses 0-16383.",
 	nullptr,
-	"Q3: PyladesModule never initialises receiving and sending (only dataFromJson() sets them), so a new module "
-	"saves whatever was in memory, and reopening the patch can start the OSC receiver or sender unasked."), 0);
+	nullptr), 0); // Q3 (phase 4), fixed: receiving and sending are now initialised
 
 #include "memory_cases.hpp"
 

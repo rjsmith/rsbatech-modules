@@ -18,8 +18,8 @@ struct OrestesParityTraits {
 
 static int parityRegistered = (parity::registerParityTests<OrestesParityTraits::M, OrestesParityTraits>("Orestes-One", "OrestesOne",
 	nullptr,
-	"Q1: OrestesOneModule never sets scrollToModule: not in the constructor, not in onReset(). Pylades sets it in onReset().",
-	"Q1: scrollToModule is left uninitialised in a new Orestes-One module, so it saves whatever was in memory."), 0);
+	nullptr, // Q1 (phase 4), fixed: scrollToModule is now reset in onReset()
+	nullptr), 0);
 
 #include "memory_cases.hpp"
 
