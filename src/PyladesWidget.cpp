@@ -213,7 +213,7 @@ struct OscWidget : widget::OpaqueWidget {
 
 		TheModularMind::OscelotTextField* ip = createWidget<TheModularMind::OscelotTextField>(pos);
 		ip->box.size = mm2px(Vec(32, 5));
-		ip->maxTextLength = 15;
+		ip->maxTextLength = 253; // the longest DNS host name
 		ip->text = ipT;
 		addChild(ip);
 		this->ip = ip;

@@ -108,4 +108,103 @@ TEST("Pylades protocol: a message with missing or wrong-typed arguments does not
 	}), "");
 }
 
+// --- Outbound: OscLink queues packets that OscSender's thread sends; a receiver on loopback checks them ---
+
+// Turns sending on to a loopback port, as the send button does. Returns the receiver, or null if the port is taken.
+inline std::unique_ptr<TheModularMind::OscReceiver> listenToSender(PyladesModule* m) {
+	int port = 46000 + (int)(getpid() % 1000);
+	std::unique_ptr<TheModularMind::OscReceiver> r(new TheModularMind::OscReceiver);
+	if (!r->start(port)) return nullptr;
+	m->ip = "127.0.0.1";
+	m->txPort = std::to_string(port);
+	m->sending = true;
+	m->senderPower();
+	return r;
+}
+
+inline bool receive(TheModularMind::OscReceiver& r, OscMessage& m) {
+	for (int i = 0; i < 400; i++) {
+		if (r.shift(&m)) return true;
+		std::this_thread::sleep_for(std::chrono::milliseconds(5));
+	}
+	return false;
+}
+
+TEST("Pylades protocol: values, labels and a module change are sent with the same addresses and arguments") {
+	Fixture x;
+	auto r = listenToSender(x.m.get());
+	if (!r) {
+		std::printf("      (skipped: could not listen on a UDP port)\n");
+		return;
+	}
+	std::array<std::string, RSBATechModules::MAX_PAGES> labels{{"Osc", "", "", "", "", "Env"}};
+	x.m->link.beginModuleChange("VCO", "VCO-1", rack::math::Vec(30, 760), 12, labels);
+	CHECK(x.m->link.sendValue(7, 16383, -1, false));
+	x.m->link.sendControlUpdate(7, "Freq", "440 Hz");
+	x.m->link.endModuleChange();
+
+	OscMessage m;
+	CHECK(receive(*r, m));
+	CHECK_EQ(m.getAddress(), std::string("/module/changing"));
+	CHECK_EQ(m.getNumArgs(), (size_t)11);
+	if (m.getNumArgs() == 11) {
+		CHECK_EQ(m.getArgAsString(0), std::string("VCO"));
+		CHECK_EQ(m.getArgAsString(1), std::string("VCO-1"));
+		CHECK_EQ(m.getArgAsFloat(2), 760.f);
+		CHECK_EQ(m.getArgAsFloat(3), 30.f);
+		CHECK_EQ(m.getArgAsInt(4), 12);
+		CHECK_EQ(m.getArgAsString(5), std::string("Osc"));
+		CHECK_EQ(m.getArgAsString(6), std::string(""));
+		CHECK_EQ(m.getArgAsString(10), std::string("Env"));
+	}
+	CHECK(receive(*r, m));
+	CHECK_EQ(m.getAddress(), std::string("/fader"));
+	if (m.getNumArgs() == 2) {
+		CHECK_EQ(m.getArgAsInt(0), 7);
+		CHECK_EQ(m.getArgAsInt(1), 16383);
+	}
+	CHECK(receive(*r, m));
+	CHECK_EQ(m.getAddress(), std::string("/fader/info"));
+	if (m.getNumArgs() == 3) {
+		CHECK_EQ(m.getArgAsInt(0), 7);
+		CHECK_EQ(m.getArgAsString(1), std::string("440 Hz"));
+		CHECK_EQ(m.getArgAsString(2), std::string("Freq"));
+	}
+	CHECK(receive(*r, m));
+	CHECK_EQ(m.getAddress(), std::string("/module/end"));
+}
+
+TEST("Pylades protocol: the module list is sent as start, one message per module, end") {
+	Fixture x;
+	auto r = listenToSender(x.m.get());
+	if (!r) {
+		std::printf("      (skipped: could not listen on a UDP port)\n");
+		return;
+	}
+	std::vector<RSBATechModules::RackMappedModuleListItem> list;
+	for (int i = 0; i < 12; i++) list.push_back({"P M" + std::to_string(i), "Mod " + std::to_string(i), 380.f, (float)i});
+	x.m->link.sendModuleList(list);
+	OscMessage m;
+	CHECK(receive(*r, m));
+	CHECK_EQ(m.getAddress(), std::string("/module/startmml"));
+	for (int i = 0; i < 12; i++) {
+		CHECK(receive(*r, m));
+		CHECK_EQ(m.getAddress(), std::string("/module/mappedmodule"));
+		if (m.getNumArgs() == 4) {
+			CHECK_EQ(m.getArgAsString(0), "P M" + std::to_string(i));
+			CHECK_EQ(m.getArgAsString(1), "Mod " + std::to_string(i));
+			CHECK_EQ(m.getArgAsFloat(2), 380.f);
+			CHECK_EQ(m.getArgAsFloat(3), (float)i);
+		}
+	}
+	CHECK(receive(*r, m));
+	CHECK_EQ(m.getAddress(), std::string("/module/endmml"));
+}
+
+TEST("Pylades protocol: nothing is sent while sending is off, even when forced") {
+	Fixture x;
+	CHECK(!x.m->sending);
+	CHECK(!x.m->link.sendValue(7, 100, -1, true));
+}
+
 } // namespace pylades_protocol

@@ -10,6 +10,9 @@ static const int MAX_NPRN_ID = 299; // 0 to MAX_NPRN_ID
 static const int MAX_PAGES = 6;
 /** Full scale of a 14-bit controller value (0 to CONTROLLER_VALUE_MAX), in both modules. */
 static const int CONTROLLER_VALUE_MAX = 16383;
+/** Most parameters whose value and display text are sent to the controller in one mapping step. A resend of
+ *  every mapping (up to 300) is spread over several steps, so it doesn't overrun one audio block. */
+static const int MAX_FEEDBACK_PER_STEP = 32;
 
 static const char LOAD_MIDIMAP_FILTERS[] = "VCV Rack module preset (.vcvm):vcvm, JSON (.json):json";
 static const char SAVE_JSON_FILTERS[] = "JSON (.json):json";

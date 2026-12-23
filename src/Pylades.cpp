@@ -22,12 +22,15 @@ namespace Pylades {
 
 struct PyladesModule : Module {
 
+/**
+ * The link to TouchOSC. Builds each OSC packet in the calling thread's own buffer, without allocating,
+ * and queues it for oscSender's thread to send.
+ */
 struct OscLink : ControllerLink {
 	public:
 
     OscLink(PyladesModule& module): moduleRef(module) {
 		forgetSentValues();
-		b.reserve(1, 2);
 	}
 
 	void forgetSentValues() override {
@@ -38,144 +41,87 @@ struct OscLink : ControllerLink {
 	 * Send fader value, and optionally rich display value and name
 	 */
     void sendControlUpdate(int id, const std::string& name, const std::string& displayValue) override {
-        
-        if (moduleRef.sending) {
-	        TheModularMind::OscBundle feedbackBundle;
-			TheModularMind::OscMessage infoMessage;
-
-			infoMessage.setAddress("/fader/info");
-			infoMessage.addIntArg(id); // controller id
-			infoMessage.addStringArg(displayValue); // displayValue
-		    infoMessage.addStringArg(name); // parameter display name
-			feedbackBundle.addMessage(infoMessage);
-		
-
-			moduleRef.oscSender.sendBundle(feedbackBundle);	
-        }
-		
-
+        if (!moduleRef.sending) return;
+        queueBundle(TheModularMind::OscSender::ENGINE, [&](osc::OutboundPacketStream& p) {
+			p << osc::BeginMessage("/fader/info")
+			  << (osc::int32) id // controller id
+			  << displayValue.c_str() // displayValue
+			  << name.c_str() // parameter display name
+			  << osc::EndMessage;
+		});
    }
 
    /**
     * Inform TouchOSC that a change module action is starting
     */
    void beginModuleChange(const std::string& moduleName, const std::string& moduleDisplayName, math::Vec pos, int maxNprnId, const std::array<std::string, MAX_PAGES>& pageLabels) override {
-
-		if (moduleRef.sending) {
-	   		TheModularMind::OscBundle feedbackBundle;
-			TheModularMind::OscMessage infoMessage;
-
-			infoMessage.setAddress("/module/changing");
-			infoMessage.addStringArg(moduleName);
-			infoMessage.addStringArg(moduleDisplayName);
-			infoMessage.addFloatArg(pos.y);
-			infoMessage.addFloatArg(pos.x);
-			infoMessage.addIntArg(maxNprnId);
-		    for (auto it: pageLabels) {
-		    	if (!it.empty()) {
-		    		infoMessage.addStringArg(it.c_str());
-		    	} else {
-		    		infoMessage.addStringArg("");
-		    	}
-		    }	
-
-			feedbackBundle.addMessage(infoMessage);
-			moduleRef.oscSender.sendBundle(feedbackBundle);
-
-		}
+		if (!moduleRef.sending) return;
+		queueBundle(TheModularMind::OscSender::UI, [&](osc::OutboundPacketStream& p) {
+			p << osc::BeginMessage("/module/changing")
+			  << moduleName.c_str()
+			  << moduleDisplayName.c_str()
+			  << pos.y
+			  << pos.x
+			  << (osc::int32) maxNprnId;
+		    for (const std::string& it : pageLabels) {
+		    	p << it.c_str();
+		    }
+			p << osc::EndMessage;
+		});
    }
 
  	/**
  	 * Inform TouchOSC that a change module sequence has completed
  	 */
    void endModuleChange() override {
-
-   		if (moduleRef.sending) {
-	       	TheModularMind::OscBundle feedbackBundle;
-			TheModularMind::OscMessage infoMessage;
-
-			infoMessage.setAddress("/module/end");
-			feedbackBundle.addMessage(infoMessage);
-		
-			moduleRef.oscSender.sendBundle(feedbackBundle);
-		}
-
+   		if (!moduleRef.sending) return;
+		queueBundle(TheModularMind::OscSender::ENGINE, [&](osc::OutboundPacketStream& p) {
+			p << osc::BeginMessage("/module/end") << osc::EndMessage;
+		});
    }
 
    /**
-    * Sends a series of lua commands to TouchOSC to transmit the list of mapped modules in the current Rack patch.
+    * Sends a series of messages to TouchOSC to transmit the list of mapped modules in the current Rack patch.
     */
    void sendModuleList(const std::vector<RackMappedModuleListItem>& modules) override {
 
 		if (moduleRef.sending) {
 			
 	        // 1. Send a startmml message
-	        sendStartMappedModuleList();
+			queueBundle(TheModularMind::OscSender::ENGINE, [&](osc::OutboundPacketStream& p) {
+				p << osc::BeginMessage("/module/startmml") << osc::EndMessage;
+			});
 
-	        TheModularMind::OscBundle modulesBundle;
-	        modulesBundle.reserve(1,10);
-	        int bundleMessageCount = 0;
-	        // 2. Send a OscMessage for each mapped module
-	        for (const RackMappedModuleListItem& it : modules) {
-	            mappedModuleInfo(it, modulesBundle);
-	            bundleMessageCount++;
-	            if (bundleMessageCount == 10) {
-	            	// flush bundle
-	            	moduleRef.oscSender.sendBundle(modulesBundle);
-	            	modulesBundle.clear();
-	            	bundleMessageCount = 0;
-	            } 
-	        }
-	        // Flush last module bundle
-	        if (bundleMessageCount > 0) {
-	        	moduleRef.oscSender.sendBundle(modulesBundle);
+	        // 2. Send a OscMessage for each mapped module, 10 to a bundle
+	        for (size_t first = 0; first < modules.size(); first += 10) {
+				queueBundle(TheModularMind::OscSender::ENGINE, [&](osc::OutboundPacketStream& p) {
+					for (size_t i = first; i < modules.size() && i < first + 10; i++) {
+						const RackMappedModuleListItem& m = modules[i];
+						p << osc::BeginMessage("/module/mappedmodule")
+						  << m.getModuleKey().c_str()
+						  << m.getModuleDisplayName().c_str()
+						  << m.getY()
+						  << m.getX()
+						  << osc::EndMessage;
+					}
+				});
 	        }
 
 	        // 3. Finish with a endMappedModuleList OscMessage
-	        sendEndMappedModuleList();
+			queueBundle(TheModularMind::OscSender::ENGINE, [&](osc::OutboundPacketStream& p) {
+				p << osc::BeginMessage("/module/endmml") << osc::EndMessage;
+			});
 
 	    } else {
 	    	WARN("Cannot send module list whilst not connected");
 	    }
    }
 
-    void sendStartMappedModuleList() {
-    	TheModularMind::OscBundle moduleBundle;
-    	TheModularMind::OscMessage moduleMessage;
-		moduleMessage.setAddress("/module/startmml");
-		moduleBundle.addMessage(moduleMessage);
-		moduleRef.oscSender.sendBundle(moduleBundle);
-    }
-    void mappedModuleInfo(const RackMappedModuleListItem& m, TheModularMind::OscBundle& mappedModulesBundle) {
-		TheModularMind::OscMessage moduleMessage;
-		moduleMessage.setAddress("/module/mappedmodule");
-		moduleMessage.addStringArg(m.getModuleKey());
-		moduleMessage.addStringArg(m.getModuleDisplayName());
-		moduleMessage.addFloatArg(m.getY());
-		moduleMessage.addFloatArg(m.getX());
-		mappedModulesBundle.addMessage(moduleMessage);
-    }
-    void sendEndMappedModuleList() {
-    	TheModularMind::OscBundle moduleBundle;
-       	TheModularMind::OscMessage moduleMessage;
-       	moduleMessage.setAddress("/module/endmml");
-		moduleBundle.addMessage(moduleMessage);
-		moduleRef.oscSender.sendBundle(moduleBundle);
-    }
-    
     void sendVersion(const std::string& o1Version) override {
-
-    	if (moduleRef.sending) {
-	    	TheModularMind::OscBundle feedbackBundle;
-			TheModularMind::OscMessage infoMessage;
-
-			infoMessage.setAddress("/pylades/version");
-			infoMessage.addStringArg(o1Version);
-			feedbackBundle.addMessage(infoMessage);
-		
-			moduleRef.oscSender.sendBundle(feedbackBundle);
-		}
-
+    	if (!moduleRef.sending) return;
+		queueBundle(TheModularMind::OscSender::ENGINE, [&](osc::OutboundPacketStream& p) {
+			p << osc::BeginMessage("/pylades/version") << o1Version.c_str() << osc::EndMessage;
+		});
     } 
 
     bool sendValue(int nprn, int value, int valueNprnIn, bool force) override {
@@ -187,24 +133,32 @@ struct OscLink : ControllerLink {
 
 		lastNPRNValuesSent[nprn] = value;
 
-		TheModularMind::OscBundle valueBundle;
-		TheModularMind::OscMessage valueMessage;
-	
-		valueMessage.setAddress("/fader");
-		valueMessage.addIntArg(nprn);
-		valueMessage.addIntArg(value);
-		valueBundle.addMessage(valueMessage);
-
-		moduleRef.oscSender.sendBundle(valueBundle);
+		queueBundle(TheModularMind::OscSender::ENGINE, [&](osc::OutboundPacketStream& p) {
+			p << osc::BeginMessage("/fader") << (osc::int32) nprn << (osc::int32) value << osc::EndMessage;
+		});
 		return true;
 
     }
 
 private:
 	std::array<int, MAX_CHANNELS> lastNPRNValuesSent{};
-	// Assume can re-use a single OscBundle, maybe not thread safe ?
-    TheModularMind::OscBundle b;
+	/** One packet buffer per thread that sends */
+	char packetBuffers[TheModularMind::OscSender::NUM_PRODUCERS][TheModularMind::OscSender::MAX_PACKET_SIZE];
 	PyladesModule& moduleRef;
+
+	/** Builds one bundle, as TouchOSC has always received them, and queues it */
+	template <class F>
+	void queueBundle(TheModularMind::OscSender::Producer producer, F addMessages) {
+		try {
+			osc::OutboundPacketStream p(packetBuffers[producer], TheModularMind::OscSender::MAX_PACKET_SIZE);
+			p << osc::BeginBundleImmediate;
+			addMessages(p);
+			p << osc::EndBundle;
+			moduleRef.oscSender.send(producer, p);
+		} catch (osc::Exception& e) {
+			WARN("OSC message not sent: %s", e.what());
+		}
+	}
 
 };
 
@@ -480,11 +434,8 @@ private:
 		if (sending) {
 			if (!isValidPort(txPort)) txPort = TXPORT_DEFAULT;
 			int port = std::stoi(txPort);
-			sending = oscSender.start(ip, port);
-			if (sending) {
-				INFO("Started OSC Sender on port: %i", port);
-				oscResendFeedback();
-			}
+			oscSender.start(ip, port);
+			oscResendFeedback();
 		} else {
 			oscSender.stop();
 		}
@@ -569,7 +520,7 @@ private:
 				lights[LIGHT_RECV + 2].setBrightness(0.028f);
 			}
 
-			if (sending) {
+			if (sending && oscSender.isOpen()) {
 				if (oscSent) {
 					// Blue
 					lights[LIGHT_SEND].setBrightness(0.0f);
@@ -603,6 +554,8 @@ private:
 
 	void processMappings(float sampleTime, bool stepParameterChange, bool midiReceived) {
 		float st = sampleTime * float(processDivision);
+		// Feedback sent in this step, at most MAX_FEEDBACK_PER_STEP
+		int feedbackSent = 0;
 
 		for (int id = 0; id < mapLen; id++) {
 			int nprn = nprns[id].getNprn();
@@ -728,7 +681,8 @@ private:
 						// This means the displayed parameter values sent to OSC will lag the actual parameter value whilst
 						// the parameter is being changed (either from OSC or from the VCVRack GUI).
 						// Users can adjust the Pylades "Precision" to balance that lag with stability of the OSC client (reducing data traffic)
-						if (stepParameterChange) {
+						if (stepParameterChange && feedbackSent < MAX_FEEDBACK_PER_STEP) {
+							feedbackSent++;
 							// Send manually altered parameter change out to OSC
 							nprns[id].setValue(v, lastValueIn[id] < 0);
 							lastValueOut[id] = v;

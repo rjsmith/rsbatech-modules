@@ -560,6 +560,8 @@ struct OrestesOneModule : Module {
 
 	void processMappings(float sampleTime, bool stepParameterChange, bool midiReceived) {
 		float st = sampleTime * float(processDivision);
+		// Feedback sent in this step, at most MAX_FEEDBACK_PER_STEP
+		int feedbackSent = 0;
 
 		for (int id = 0; id < mapLen; id++) {
 			int nprn = nprns[id].getNprn();
@@ -686,7 +688,8 @@ struct OrestesOneModule : Module {
 						// This means the displayed parameter values on E1 will lag the actual parameter value whilst
 						// the parameter is being chnaged (either from E1 or from the VCVRack GUI).
 						// Users can adjust the Oresets-One "Precision" to balance that lag with stability of E1 (reducing data traffic)
-						if (stepParameterChange) {
+						if (stepParameterChange && feedbackSent < MAX_FEEDBACK_PER_STEP) {
+							feedbackSent++;
 							// Send manually altered parameter change out to MIDI
 						    nprns[id].setValue(v, lastValueIn[id] < 0);
 							lastValueOut[id] = v;
