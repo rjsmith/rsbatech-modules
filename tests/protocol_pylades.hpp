@@ -138,10 +138,10 @@ TEST("Pylades protocol: values, labels and a module change are sent with the sam
 		return;
 	}
 	std::array<std::string, RSBATechModules::MAX_PAGES> labels{{"Osc", "", "", "", "", "Env"}};
-	x.m->link.beginModuleChange("VCO", "VCO-1", rack::math::Vec(30, 760), 12, labels);
-	CHECK(x.m->link.sendValue(7, 16383, -1, false));
-	x.m->link.sendControlUpdate(7, "Freq", "440 Hz");
-	x.m->link.endModuleChange();
+	x.m->oscLink.beginModuleChange("VCO", "VCO-1", rack::math::Vec(30, 760), 12, labels);
+	CHECK(x.m->oscLink.sendValue(7, 16383, -1, false));
+	x.m->oscLink.sendControlUpdate(7, "Freq", "440 Hz");
+	x.m->oscLink.endModuleChange();
 
 	OscMessage m;
 	CHECK(receive(*r, m));
@@ -183,7 +183,7 @@ TEST("Pylades protocol: the module list is sent as start, one message per module
 	}
 	std::vector<RSBATechModules::RackMappedModuleListItem> list;
 	for (int i = 0; i < 12; i++) list.push_back({"P M" + std::to_string(i), "Mod " + std::to_string(i), 380.f, (float)i});
-	x.m->link.sendModuleList(list);
+	x.m->oscLink.sendModuleList(list);
 	OscMessage m;
 	CHECK(receive(*r, m));
 	CHECK_EQ(m.getAddress(), std::string("/module/startmml"));
@@ -204,7 +204,7 @@ TEST("Pylades protocol: the module list is sent as start, one message per module
 TEST("Pylades protocol: nothing is sent while sending is off, even when forced") {
 	Fixture x;
 	CHECK(!x.m->sending);
-	CHECK(!x.m->link.sendValue(7, 100, -1, true));
+	CHECK(!x.m->oscLink.sendValue(7, 100, -1, true));
 }
 
 } // namespace pylades_protocol
