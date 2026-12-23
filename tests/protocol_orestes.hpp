@@ -1,0 +1,302 @@
+#pragma once
+// Controller protocol tests for Orestes-One (Electra One over MIDI). Included by
+// test_orestes_persistence.cpp after src/OrestesOne.cpp, whose types it uses.
+//
+// Inbound: midi::Message values are passed to midiProcessMessage(), as process() does.
+// Outbound: a stand-in midi::OutputDevice records what E1MidiOutput sends.
+//
+// Code review phase 3: docs/review/phase3-protocol.md (findings R1-R4).
+#include "test.hpp"
+#include "module_fixture.hpp"
+
+#include <initializer_list>
+
+namespace orestes_protocol {
+
+using RSBATechModules::OrestesOne::OrestesOneModule;
+using RSBATechModules::OrestesOne::E1MidiOutput;
+using RSBATechModules::MAX_NPRN_ID;
+using RSBATechModules::MAX_PAGES;
+using RSBATechModules::RackMappedModuleListItem;
+
+inline rack::midi::Message bytes(std::initializer_list<int> b) {
+	rack::midi::Message m;
+	m.bytes.clear();
+	for (int x : b) m.bytes.push_back(uint8_t(x));
+	return m;
+}
+
+inline rack::midi::Message cc(int number, int value) {
+	rack::midi::Message m;
+	m.setStatus(0xb);
+	m.setNote(number);
+	m.setValue(value);
+	return m;
+}
+
+// SysEx from the E1 preset: F0 00 7F 7F <type> <data...> F7
+inline rack::midi::Message sysex(std::initializer_list<int> data) {
+	rack::midi::Message m = bytes({0xF0, 0x00, 0x7F, 0x7F});
+	for (int x : data) m.bytes.push_back(uint8_t(x));
+	m.bytes.push_back(0xF7);
+	return m;
+}
+
+// Appends a length-prefixed string, as the E1 preset sends module positions.
+inline void addString(rack::midi::Message& m, const std::string& s) {
+	m.bytes.insert(m.bytes.end() - 1, uint8_t(s.size()));
+	m.bytes.insert(m.bytes.end() - 1, s.begin(), s.end());
+}
+
+// Records the messages an Output sends. Detaches itself before the Output is destroyed.
+struct Recorder : rack::midi::OutputDevice {
+	rack::midi::Output& out;
+	std::vector<std::vector<uint8_t>> sent;
+	explicit Recorder(rack::midi::Output& out) : out(out) { out.outputDevice = this; }
+	~Recorder() { out.outputDevice = nullptr; }
+	void sendMessage(const rack::midi::Message& message) override { sent.push_back(message.bytes); }
+	// The Lua command of an Execute Lua SysEx (F0 00 21 45 08 0D <command> F7), or "" if it is not one.
+	static std::string lua(const std::vector<uint8_t>& b) {
+		const uint8_t head[] = {0xF0, 0x00, 0x21, 0x45, 0x08, 0x0D};
+		if (b.size() < 7 || !std::equal(head, head + 6, b.begin()) || b.back() != 0xF7) return "";
+		return std::string(b.begin() + 6, b.end() - 1);
+	}
+};
+
+inline bool sevenBitBody(const std::vector<uint8_t>& b) {
+	for (size_t i = 1; i + 1 < b.size(); i++)
+		if (b[i] & 0x80) return false;
+	return !b.empty() && b.front() == 0xF0 && b.back() == 0xF7;
+}
+
+// True if s is a call whose arguments are numbers or well-formed Lua "..." strings, e.g. f("a\"b", 1, 2).
+inline bool wellFormedLuaCall(const std::string& s) {
+	size_t i = s.find('(');
+	if (i == std::string::npos) return false;
+	i++;
+	const size_t n = s.size();
+	while (i < n) {
+		while (i < n && s[i] == ' ') i++;
+		if (i < n && s[i] == '"') {
+			for (i++; i < n && s[i] != '"'; i++) {
+				if (s[i] == '\n' || s[i] == '\r') return false;
+				if (s[i] == '\\') i++;
+			}
+			if (i >= n) return false;
+			i++;
+		} else {
+			while (i < n && s[i] != ',' && s[i] != ')' && s[i] != '"') i++;
+			if (i < n && s[i] == '"') return false;
+		}
+		while (i < n && s[i] == ' ') i++;
+		if (i >= n) return false;
+		if (s[i] == ')') return i == n - 1;
+		if (s[i] != ',') return false;
+		i++;
+	}
+	return false;
+}
+
+struct Fixture {
+	test::ModuleFixture f{"OrestesOne"};
+	std::unique_ptr<OrestesOneModule> m{f.create<OrestesOneModule>()};
+};
+
+// --- Inbound ---
+
+TEST("Orestes-One protocol: packed NRPN SysEx sets the received value") {
+	Fixture x;
+	CHECK(x.m->midiProcessMessage(sysex({0x00, 0x01, 0x05, 0x40, 0x00})));
+	CHECK_EQ(x.m->valuesNprn[133], 8192);
+	// The same value again is not a change
+	CHECK(!x.m->midiProcessMessage(sysex({0x00, 0x01, 0x05, 0x40, 0x00})));
+}
+
+TEST("Orestes-One protocol: NRPN as a CC 99/98/6/38/101/100 sequence sets the received value") {
+	Fixture x;
+	bool changed = false;
+	for (auto msg : {cc(99, 1), cc(98, 5), cc(6, 64), cc(38, 1), cc(101, 127), cc(100, 127)})
+		changed = x.m->midiProcessMessage(msg);
+	CHECK(changed);
+	CHECK_EQ(x.m->valuesNprn[133], 8193);
+}
+
+TEST("Orestes-One protocol: NRPN above 299 is ignored") {
+	Fixture x;
+	CHECK(!x.m->midiProcessMessage(sysex({0x00, 0x02, 0x2C, 0x7F, 0x7F}))); // 300
+	CHECK(!x.m->midiProcessMessage(sysex({0x00, 0x7F, 0x7F, 0x7F, 0x7F}))); // 16383
+	bool changed = false;
+	for (auto msg : {cc(99, 2), cc(98, 44), cc(6, 1), cc(38, 1), cc(100, 127)})
+		changed = x.m->midiProcessMessage(msg);
+	CHECK(!changed);
+	for (int i = 0; i <= MAX_NPRN_ID; i++) CHECK_EQ(x.m->valuesNprn[i], -1);
+}
+
+TEST("Orestes-One protocol: SysEx with another manufacturer id is ignored") {
+	Fixture x;
+	rack::midi::Message m = bytes({0xF0, 0x00, 0x21, 0x45, 0x00, 0x01, 0x05, 0x40, 0x00, 0xF7});
+	CHECK(!x.m->midiProcessMessage(m));
+	CHECK_EQ(x.m->valuesNprn[133], -1);
+}
+
+TEST("Orestes-One protocol: E1 commands set the matching request") {
+	Fixture x;
+	CHECK(x.m->midiProcessMessage(sysex({0x01, 0x01})));
+	CHECK(x.m->e1ProcessNext);
+	CHECK(x.m->midiProcessMessage(sysex({0x01, 0x02})));
+	CHECK(x.m->e1ProcessPrev);
+	CHECK(x.m->midiProcessMessage(sysex({0x01, 0x04})));
+	CHECK(x.m->e1ProcessListMappedModules);
+	CHECK(x.m->midiProcessMessage(sysex({0x01, 0x05, 0x02, 0x2B})));
+	CHECK(x.m->e1ProcessResetParameter);
+	CHECK_EQ(x.m->e1ProcessResetParameterNPRN, 299);
+	CHECK(x.m->midiProcessMessage(sysex({0x01, 0x07})));
+	CHECK(x.m->e1ProcessApply);
+	CHECK(x.m->midiProcessMessage(sysex({0x01, 0x08})));
+	CHECK(x.m->e1ProcessApplyRackMapping);
+	CHECK(x.m->midiProcessMessage(sysex({0x01, 0x09})));
+	CHECK(x.m->e1VersionPoll);
+	CHECK(!x.m->midiProcessMessage(sysex({0x01, 0x0A})));
+}
+
+TEST("Orestes-One protocol: module select carries the module position as y then x strings") {
+	Fixture x;
+	rack::midi::Message m = sysex({0x01, 0x03});
+	addString(m, "38380");
+	addString(m, "1515");
+	CHECK(x.m->midiProcessMessage(m));
+	CHECK(x.m->e1ProcessSelect);
+	CHECK_EQ(x.m->e1SelectedModulePos.x, 1515.f);
+	CHECK_EQ(x.m->e1SelectedModulePos.y, 38380.f);
+}
+
+KNOWN_BUG("Orestes-One protocol: a short packed NRPN or reset SysEx does not crash",
+          "R1: parseE1SysEx() checks only that the message has 7 bytes, then reads bytes 7 and 8 with "
+          "at(); a shorter message throws std::out_of_range on the engine thread, which ends Rack.") {
+	Fixture x;
+	CHECK_EQ(test::runsWithoutCrash([&] { x.m->midiProcessMessage(sysex({0x00, 0x01, 0x05})); }), "");
+	CHECK_EQ(test::runsWithoutCrash([&] { x.m->midiProcessMessage(sysex({0x01, 0x05})); }), "");
+}
+
+KNOWN_BUG("Orestes-One protocol: a module select with a bad position does not crash",
+          "R2: floatFromSysEx() trusts the length byte, reading past the end of a short message, and "
+          "std::stof() throws on an empty or non-numeric string, which ends Rack.") {
+	Fixture x;
+	CHECK_EQ(test::runsWithoutCrash([&] {
+		rack::midi::Message m = sysex({0x01, 0x03});
+		addString(m, "");
+		addString(m, "");
+		x.m->midiProcessMessage(m);
+	}), "");
+	CHECK_EQ(test::runsWithoutCrash([&] {
+		rack::midi::Message m = sysex({0x01, 0x03});
+		addString(m, "ab");
+		addString(m, "10");
+		x.m->midiProcessMessage(m);
+	}), "");
+}
+
+// --- Outbound ---
+
+TEST("Orestes-One protocol: a parameter value is sent as packed NRPN SysEx") {
+	E1MidiOutput out;
+	Recorder rec(out);
+	out.setPackedNPRNValue(16383, 299, -1);
+	CHECK_EQ(rec.sent.size(), 1u);
+	if (rec.sent.size() == 1)
+		CHECK(rec.sent[0] == std::vector<uint8_t>({0xF0, 0x00, 0x7F, 0x7F, 0x00, 0x02, 0x2B, 0x7F, 0x7F, 0xF7}));
+	// Unchanged, or equal to what the E1 last sent: not sent again unless forced
+	out.setPackedNPRNValue(16383, 299, -1);
+	out.setPackedNPRNValue(5, 299, 5);
+	CHECK_EQ(rec.sent.size(), 1u);
+	out.setPackedNPRNValue(16383, 299, -1, true);
+	CHECK_EQ(rec.sent.size(), 2u);
+}
+
+TEST("Orestes-One protocol: the version reply is a Lua o1Version() call") {
+	E1MidiOutput out;
+	Recorder rec(out);
+	out.sendOrestesOneVersion("2.1.10-abc1234");
+	CHECK_EQ(rec.sent.size(), 1u);
+	if (rec.sent.size() == 1) CHECK_EQ(Recorder::lua(rec.sent[0]), std::string("o1Version(\"2.1.10-abc1234\")"));
+}
+
+TEST("Orestes-One protocol: a control update is 7-bit SysEx with the E1 control id and JSON") {
+	E1MidiOutput out;
+	Recorder rec(out);
+	out.sendE1ControlUpdate(200, "Fr\xC3\xA9q \"A\"", "1.0 kHz");
+	CHECK_EQ(rec.sent.size(), 1u);
+	if (rec.sent.size() != 1) return;
+	const std::vector<uint8_t>& b = rec.sent[0];
+	CHECK(sevenBitBody(b));
+	CHECK(std::vector<uint8_t>(b.begin(), b.begin() + 8) == std::vector<uint8_t>({0xF0, 0x00, 0x21, 0x45, 0x14, 0x07, 202 & 0x7F, 202 >> 7}));
+	json_error_t error;
+	std::string text(b.begin() + 8, b.end() - 1);
+	json_t* j = json_loads(text.c_str(), 0, &error);
+	CHECK(j != nullptr);
+	if (!j) return;
+	CHECK_EQ(std::string(json_string_value(json_object_get(j, "name"))), std::string("Fr\xC3\xA9q \"A\""));
+	CHECK_EQ(std::string(json_string_value(json_object_get(json_object_get(j, "value"), "text"))), std::string("1.0 kHz"));
+	json_decref(j);
+}
+
+TEST("Orestes-One protocol: Lua commands for module change and module list are 7-bit SysEx") {
+	E1MidiOutput out;
+	Recorder rec(out);
+	std::array<std::string, MAX_PAGES> labels{{"Osc", "", "Filt\xC3\xA9r", "", "", ""}};
+	out.changeE1Module("VCO \xE2\x80\x93 Analog", 38380, 1515, 12, labels);
+	out.endChangeE1Module();
+	std::vector<RackMappedModuleListItem> list{{"Fundamental-VCO", "VCO", 38380, 1515}};
+	out.sendModuleList(list.begin(), list.end());
+	CHECK_EQ(rec.sent.size(), 7u);
+	for (auto& b : rec.sent) {
+		CHECK(sevenBitBody(b));
+		CHECK(wellFormedLuaCall(Recorder::lua(b)));
+	}
+	if (rec.sent.size() != 7u) return;
+	CHECK_EQ(Recorder::lua(rec.sent[0]), std::string("changeE1Module(\"VCO  Analog\", 38380, 1515, 12)"));
+	CHECK_EQ(Recorder::lua(rec.sent[1]), std::string("changePageLabel(\"Osc\", 1)"));
+	CHECK_EQ(Recorder::lua(rec.sent[2]), std::string("changePageLabel(\"Filtr\", 3)"));
+	CHECK_EQ(Recorder::lua(rec.sent[3]), std::string("endChangeE1Module()"));
+	CHECK_EQ(Recorder::lua(rec.sent[4]), std::string("startMML()"));
+	CHECK_EQ(Recorder::lua(rec.sent[5]), std::string("mappedMI(\"VCO\", 38380, 1515)"));
+	CHECK_EQ(Recorder::lua(rec.sent[6]), std::string("endMML()"));
+}
+
+KNOWN_BUG("Orestes-One protocol: quotes, backslashes and line breaks in names are escaped in Lua commands",
+          "R3: changeE1Module(), changePageLabel() and mappedMI() put module names and page labels into a "
+          "Lua \"...\" string with string::f() and no escaping, so a quote or backslash breaks the command "
+          "or runs other Lua on the E1.") {
+	E1MidiOutput out;
+	Recorder rec(out);
+	std::array<std::string, MAX_PAGES> labels{{"Say \"hi\"", "back\\", "two\nlines", "", "", ""}};
+	out.changeE1Module("Mod \"X\"", 1, 2, 3, labels);
+	std::vector<RackMappedModuleListItem> list{{"k", "dir\\", 1, 2}};
+	out.sendModuleList(list.begin(), list.end());
+	for (auto& b : rec.sent) {
+		std::string cmd = Recorder::lua(b);
+		if (!wellFormedLuaCall(cmd)) test::fail(__FILE__, __LINE__, "not a well-formed Lua call: " + cmd);
+	}
+}
+
+// Counts jansson allocations that have not been freed.
+static long liveJsonAllocs = 0;
+static void* countingMalloc(size_t n) { liveJsonAllocs++; return std::malloc(n); }
+static void countingFree(void* p) { if (p) liveJsonAllocs--; std::free(p); }
+
+KNOWN_BUG("Orestes-One protocol: a control update frees its JSON",
+          "R4: sendE1ControlUpdate() never frees the string from json_dumps() and never calls "
+          "json_decref(rootJ), so every control update sent to the E1 leaks, on the engine thread.") {
+	E1MidiOutput out;
+	Recorder rec(out);
+	json_malloc_t oldMalloc;
+	json_free_t oldFree;
+	json_get_alloc_funcs(&oldMalloc, &oldFree);
+	liveJsonAllocs = 0;
+	json_set_alloc_funcs(countingMalloc, countingFree);
+	for (int i = 0; i < 100; i++) out.sendE1ControlUpdate(i, "Cutoff", "440 Hz");
+	json_set_alloc_funcs(oldMalloc, oldFree);
+	CHECK_EQ(liveJsonAllocs, 0L);
+}
+
+} // namespace orestes_protocol
