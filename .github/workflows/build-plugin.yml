@@ -72,7 +72,8 @@ jobs:
     name: mac
     needs: modify-plugin-version
     # Changed from using macos-latest because of this: https://community.vcvrack.com/t/plugin-build-suddenly-failing-but-only-on-mac-intel/24876
-    runs-on: macos-14
+    # macos-14 is no longer offered (its jobs were cancelled at start), so this is the oldest supported runner.
+    runs-on: macos-15
     strategy:
       fail-fast: false
       matrix:
