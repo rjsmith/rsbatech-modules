@@ -12,8 +12,8 @@ The copy of the Electra One preset in `electra-one/`, taken from the controller 
 | `data.json` | Saved settings |
 | `overrides.json` | Device port |
 
-The folder has no test files (`main-tests.lua`) and no `router.lua`. It isn't committed to this
-repository, so this report cites `main.lua` by line number only.
+The folder has no test files (`main-tests.lua`) and no `router.lua`. It was not yet committed when this
+review was written, so this report cites `main.lua` by line number only. It has been committed since.
 
 The review was read-only. Nothing in `electra-one/` was changed, and nothing was sent to the controller.
 I checked every Lua call and preset field against the firmware-generated reference in
@@ -277,10 +277,11 @@ for these timeouts, but it differs from §20.3.
 **Port not checked.** `midi.onSysex` doesn't look at `midiInput`, so it takes the plugin's header from any
 port and interface.
 
-**Not under version control.** The preset isn't in this repository. AGENTS.md says it lives on
-app.electra.one. This copy is the first time its source has been next to the plugin. Keeping
-`main.lua` and `preset.json` in git, at least at each release, would give the preset a history, make
-reviews like this repeatable, and let a change to the protocol touch both sides in one commit.
+**Version control (resolved).** When this review started the preset wasn't in this repository; it
+lived only on app.electra.one. `electra-one/` has since been committed with this report, which gives the
+preset a history, makes reviews like this repeatable, and lets a change to the protocol touch both
+sides in one commit. What remains is to keep it in step: copy it from the controller and commit it at
+each preset release.
 
 ### E9. No tests on the controller
 
@@ -314,6 +315,6 @@ luac -p -l -l electra-one/main.lua | grep SETTABUP   # global writes (E8)
 ```
 
 The Lua harness for this review (API stand-ins generated from `preset.json`, plus the scenarios behind
-E2-E7) was kept outside the repository, because it reads the uncommitted `electra-one/` folder.
+E2-E7) was kept outside the repository, because `electra-one/` was not yet committed when it was written.
 
 `make test` at the end of phase 7: 86 passed, 0 failed, 39 known bugs (one new: E1).

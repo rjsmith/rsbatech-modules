@@ -24,7 +24,8 @@ mind: when you fix or port something, check whether upstream already solved it t
 - `src/osc/oscpack/`: third-party oscpack, patched to build on macOS arm64. Change it only when you must.
 - `res/`: panel SVGs (`dark/`, `bright/` themes), components and fonts. Licensed CC BY-NC-ND 4.0, unlike the GPL code.
 - `presets/`: module mapping libraries (see below). The whole folder ships in the plugin.
-- `touchosc/Pylades vX.Y.Z.tosc`: the TouchOSC layout that goes with Pylades. The Electra One preset is **not** in this repo; it lives on app.electra.one.
+- `touchosc/Pylades vX.Y.Z.tosc`: the TouchOSC layout that goes with Pylades.
+- `electra-one/`: the Electra One preset (`main.lua`, `preset.json`, `data.json`, `overrides.json`), copied from the controller. The Electra One desktop app watches this folder and can push it to the controller: read and follow `electra-one/CLAUDE.md` before changing anything in it. Its `.electra/` working folder (reference files, journal, baseline) is git-ignored.
 - `build/`, `dist/`, `dep/`, `plugin.dylib`: build outputs, git-ignored. Never edit or commit them.
 
 ### Orestes-One and Pylades run in parallel
@@ -84,8 +85,8 @@ match**; patch may differ (`sendOrestesOneVersion` / `sendPyladesVersion` send `
 4. Tag `vX.Y.Z` and push. The tag must equal `v` + `plugin.json` version, or the publish job fails. The tag triggers the GitHub release.
 
 **Minor bump** (breaking change to the controller protocol): do all of the above, and also update
-`OSC_PRESET_VERSION` in the `.tosc` ROOT script and `E1_PRESET_VERSION` in the Electra One preset's Lua
-(an external revision). An agent cannot do these alone. Raise them with the maintainer.
+`OSC_PRESET_VERSION` in the `.tosc` ROOT script and `E1_PRESET_VERSION` in `electra-one/main.lua`
+(which has to be pushed to the controller and published on app.electra.one). An agent cannot do these alone. Raise them with the maintainer.
 
 Agents should not create tags, push, or publish releases unless asked.
 
