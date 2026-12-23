@@ -28,9 +28,9 @@ TEST("MemModule: reset() empties the param map") {
 	CHECK(m.paramMap.empty());
 }
 
-KNOWN_BUG("MemModule: reset() clears the page labels",
-          "reset() runs `for (auto it : pageLabels) it.clear();`, which clears copies. "
-          "Effect: loading a patch with no rackMapping.pageLabels keeps the previous rack page labels.") {
+// Regression test. The bug it caught: reset() runs `for (auto it : pageLabels) it.clear();`, which clears
+// copies. Effect: loading a patch with no rackMapping.pageLabels keeps the previous rack page labels.
+TEST("MemModule: reset() clears the page labels") {
 	MemModule m;
 	m.pageLabels[0] = "Osc";
 	m.pageLabels[5] = "Filter";

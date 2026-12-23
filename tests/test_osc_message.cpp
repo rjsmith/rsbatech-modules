@@ -121,9 +121,10 @@ TEST("OscBundle: a copy is independent of the original") {
 	CHECK_EQ(b.getMessageCount(), 1);
 }
 
-KNOWN_BUG("OscBundle: assignment replaces the previous contents",
-          "OscBundle::copy() appends to the existing messages and bundles without clearing them first, "
-          "so `b = a` gives b's old contents plus a's. No current caller assigns to a non-empty bundle.") {
+// Regression test. The bug it caught: OscBundle::copy() appends to the existing messages and bundles without
+// clearing them first, so `b = a` gives b's old contents plus a's. No current caller assigns to a non-empty
+// bundle.
+TEST("OscBundle: assignment replaces the previous contents") {
 	OscMessage m1, m2;
 	m1.setAddress("/a");
 	m2.setAddress("/b");
@@ -135,9 +136,10 @@ KNOWN_BUG("OscBundle: assignment replaces the previous contents",
 	CHECK_EQ(b.getMessageCount(), 1);
 }
 
-KNOWN_BUG("OscBundle: reserve(numBundles, numMessages) reserves room for numMessages messages",
-          "reserve() swaps its arguments: messages get numBundles and bundles get numMessages. "
-          "Pylades calls reserve(1, 10) and reserve(1, 2), so it reserves 1 message. Only a performance cost.") {
+// Regression test. The bug it caught: reserve() swaps its arguments: messages get numBundles and bundles get
+// numMessages. Pylades calls reserve(1, 10) and reserve(1, 2), so it reserves 1 message. Only a performance
+// cost.
+TEST("OscBundle: reserve(numBundles, numMessages) reserves room for numMessages messages") {
 	// The capacity is private. Adding 10 messages after reserving room for 10 must not
 	// reallocate, so the first message must stay at the same address.
 	OscBundle b;

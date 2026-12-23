@@ -54,7 +54,7 @@ struct MemModule {
 	void reset() {
 		for (auto it : paramMap) delete it;
 		paramMap.clear();	
-		for (auto it : pageLabels) it.clear();
+		for (auto& it : pageLabels) it.clear();
 	}
 
 };
@@ -92,9 +92,9 @@ struct RackParam : ScaledMapParam<int> {
 	CLOCKMODE clockMode = CLOCKMODE::OFF;
 	int clockSource = 0;
 
-	int setValueDeffered;
-	int getValueLast;
-	bool resetToDefault;
+	int setValueDeffered = 0;
+	int getValueLast = 0;
+	bool resetToDefault = false;
 
 	void reset(bool resetSettings = true) override {
 		if (resetSettings) {

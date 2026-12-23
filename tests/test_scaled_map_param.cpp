@@ -290,9 +290,10 @@ TEST("RackParam: ARM_DEFERRED_FEEDBACK reports the param value from the last tic
 	CHECK_EQ(p.getValue(), MAX14);
 }
 
-KNOWN_BUG("RackParam: a newly constructed RackParam has no pending reset-to-default",
-          "resetToDefault (and setValueDeffered, getValueLast) have no initialiser, and the base constructor's "
-          "reset() call cannot reach RackParam::reset(). Latent: both modules call reset() from onReset() before use.") {
+// Regression test. The bug it caught: resetToDefault (and setValueDeffered, getValueLast) have no initialiser,
+// and the base constructor's reset() call cannot reach RackParam::reset(). Latent: both modules call reset()
+// from onReset() before use.
+TEST("RackParam: a newly constructed RackParam has no pending reset-to-default") {
 	// Construct over non-zero memory so the uninitialised field is predictable.
 	alignas(RackParam) unsigned char buf[sizeof(RackParam)];
 	std::memset(buf, 0xFF, sizeof(buf));
