@@ -75,10 +75,10 @@ TEST("Pylades protocol: /pylades/select carries the module position as y then x 
 	CHECK_EQ(x.m->oscSelectedModulePos.y, 38380.f);
 }
 
-KNOWN_BUG("Pylades protocol: /fader with an NRPN outside 0-299 is ignored",
-          "R5: processOscMessage() uses the NRPN from the message as an index into valuesNprn[300] and "
-          "valuesNprnTs[300] without a range check, so any host that can reach the receive port can write "
-          "outside the arrays. Orestes-One checks nprn > MAX_NPRN_ID; Pylades does not.") {
+// Regression test. The bug it caught: R5: processOscMessage() uses the NRPN from the message as an index into
+// valuesNprn[300] and valuesNprnTs[300] without a range check, so any host that can reach the receive port can
+// write outside the arrays. Orestes-One checks nprn > MAX_NPRN_ID; Pylades does not.
+TEST("Pylades protocol: /fader with an NRPN outside 0-299 is ignored") {
 	Fixture x;
 	// valuesNprn[300] is the memory just after the array (valuesNprnTs[0] in the current layout).
 	// Each case runs in a child process because the write corrupts the module.
@@ -91,10 +91,11 @@ KNOWN_BUG("Pylades protocol: /fader with an NRPN outside 0-299 is ignored",
 	CHECK_EQ(test::runsWithoutCrash([&] { x.m->processOscMessage(fader(-(1 << 28), 1)); }), "");
 }
 
-KNOWN_BUG("Pylades protocol: a message with missing or wrong-typed arguments does not crash",
-          "R6: processOscMessage() reads arguments with getArgAsInt()/getArgAsFloat(), which index the "
-          "argument list without a bounds check and cast without a type check. A message with too few "
-          "arguments reads past the list; a float where an int is expected is read as a huge NRPN (R5).") {
+// Regression test. The bug it caught: R6: processOscMessage() reads arguments with
+// getArgAsInt()/getArgAsFloat(), which index the argument list without a bounds check and cast without a type
+// check. A message with too few arguments reads past the list; a float where an int is expected is read as a
+// huge NRPN (R5).
+TEST("Pylades protocol: a message with missing or wrong-typed arguments does not crash") {
 	Fixture x;
 	CHECK_EQ(test::runsWithoutCrash([&] { x.m->processOscMessage(msg("/fader")); }), "");
 	CHECK_EQ(test::runsWithoutCrash([&] { x.m->processOscMessage(msg("/pylades/select")); }), "");

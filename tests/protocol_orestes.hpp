@@ -170,17 +170,17 @@ TEST("Orestes-One protocol: module select carries the module position as y then 
 	CHECK_EQ(x.m->e1SelectedModulePos.y, 38380.f);
 }
 
-KNOWN_BUG("Orestes-One protocol: a short packed NRPN or reset SysEx does not crash",
-          "R1: parseE1SysEx() checks only that the message has 7 bytes, then reads bytes 7 and 8 with "
-          "at(); a shorter message throws std::out_of_range on the engine thread, which ends Rack.") {
+// Regression test. The bug it caught: R1: parseE1SysEx() checks only that the message has 7 bytes, then reads
+// bytes 7 and 8 with at(); a shorter message throws std::out_of_range on the engine thread, which ends Rack.
+TEST("Orestes-One protocol: a short packed NRPN or reset SysEx does not crash") {
 	Fixture x;
 	CHECK_EQ(test::runsWithoutCrash([&] { x.m->midiProcessMessage(sysex({0x00, 0x01, 0x05})); }), "");
 	CHECK_EQ(test::runsWithoutCrash([&] { x.m->midiProcessMessage(sysex({0x01, 0x05})); }), "");
 }
 
-KNOWN_BUG("Orestes-One protocol: a module select with a bad position does not crash",
-          "R2: floatFromSysEx() trusts the length byte, reading past the end of a short message, and "
-          "std::stof() throws on an empty or non-numeric string, which ends Rack.") {
+// Regression test. The bug it caught: R2: floatFromSysEx() trusts the length byte, reading past the end of a
+// short message, and std::stof() throws on an empty or non-numeric string, which ends Rack.
+TEST("Orestes-One protocol: a module select with a bad position does not crash") {
 	Fixture x;
 	CHECK_EQ(test::runsWithoutCrash([&] {
 		rack::midi::Message m = sysex({0x01, 0x03});

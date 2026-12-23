@@ -876,8 +876,13 @@ private:
 		// DEBUG("OSC message %s", address.c_str());
 
 		if (address == OSCMSG_FADER) {
+			if (msg.getArgType(0) != osc::INT32_TYPE_TAG || msg.getArgType(1) != osc::INT32_TYPE_TAG)
+				return false;
 			int nprn = msg.getArgAsInt(0);
 			int value = msg.getArgAsInt(1);
+			// Guard to limit max recognised NPRN Parameter Id
+			if (nprn < 0 || nprn > MAX_NPRN_ID)
+				return false;
 			if (learningId >= 0 && learnedNprnLast != nprn && valuesNprn[nprn] != value) {                    
 	            nprns[learningId].setNprn(nprn);
 	            nprns[learningId].nprnMode = NPRNMODE::DIRECT;
@@ -904,6 +909,8 @@ private:
             return true;
 		} else if (address == OSCMSG_SELECT_MODULE) {
             // DEBUG ("Received an OSC Module Select Command");
+            if (msg.getArgType(0) != osc::FLOAT_TYPE_TAG || msg.getArgType(1) != osc::FLOAT_TYPE_TAG)
+                return false;
             oscProcessSelect = true;
             float moduleY = msg.getArgAsFloat(0);
             float moduleX = msg.getArgAsFloat(1);
@@ -915,6 +922,8 @@ private:
             return true;
         } else if (address == OSCMSG_RESET_PARAM) {
         	// DEBUG("Received an OSC Reset Parameter Command for id %d", oscProcessResetParameterNPRN);
+ 			if (msg.getArgType(0) != osc::INT32_TYPE_TAG)
+ 				return false;
  			oscProcessResetParameter = true;
             oscProcessResetParameterNPRN = msg.getArgAsInt(0);            
             return true;

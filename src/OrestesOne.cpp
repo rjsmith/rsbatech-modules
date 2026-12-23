@@ -938,6 +938,8 @@ struct OrestesOneModule : Module {
         switch(msg.bytes.at(4)) {
         	// Packed NPRN
         	case 0x00: {
+				if (msg.getSize() < 9)
+					return false;
 				int nprn = (msg.bytes.at(5) << 7) + msg.bytes.at(6);
                 int value = (msg.bytes.at(7) << 7) + msg.bytes.at(8);
                 isPendingNPRN = false;
@@ -981,12 +983,12 @@ struct OrestesOneModule : Module {
                     // Module Select
                     case 0x03: {
                         // DEBUG ("Received an E1 Module Select Command");
+                        // Two length-prefixed number strings from byte 6: y, then x
+                        size_t pos = 6;
+                        float moduleY, moduleX;
+                        if (!floatFromSysEx(msg.bytes, pos, moduleY) || !floatFromSysEx(msg.bytes, pos, moduleX))
+                            return false;
                         e1ProcessSelect = true;
-                        // Convert bytes 7 to float
-                        std::vector<uint8_t>::const_iterator vit = msg.bytes.begin() + 6;
-                        float moduleY = floatFromSysEx(vit);
-                        vit++;
-                        float moduleX = floatFromSysEx(vit);
                         e1SelectedModulePos = Vec(moduleX, moduleY);
                         return true;
                     }
@@ -998,6 +1000,8 @@ struct OrestesOneModule : Module {
                     }
                     // Reset parameter to its default
                     case 0x05: {
+                        if (msg.getSize() < 8)
+                            return false;
                         e1ProcessResetParameter = true;
                         e1ProcessResetParameterNPRN = ((int) msg.bytes.at(6) << 7) + ((int) msg.bytes.at(7));
 
@@ -1040,21 +1044,19 @@ struct OrestesOneModule : Module {
 
     }
 
-    float floatFromSysEx(std::vector<uint8_t>::const_iterator & vit) {
-        // Decode string length byte
-        uint8_t strLen = *vit;
-
-        // Check <= remaining midi message length
-        std::string s;
-        // Read string len bytes, convert to string
-        for (int i = 0; i < strLen; ++i) {
-            vit++;
-            uint8_t b = *vit;
-            char c = (char) b;
-            s += c;
-        }
-        // Convert string to float (std::stdof)
-        return std::stof(s);
+    /** Reads the length-prefixed number string at bytes[pos] into `out` and moves pos past it. False if the
+     *  message is too short or the string is not a number. */
+    bool floatFromSysEx(const std::vector<uint8_t>& bytes, size_t& pos, float& out) {
+        if (pos >= bytes.size())
+            return false;
+        size_t strLen = bytes[pos];
+        if (pos + 1 + strLen > bytes.size())
+            return false;
+        std::string s(bytes.begin() + pos + 1, bytes.begin() + pos + 1 + strLen);
+        pos += 1 + strLen;
+        char* end = nullptr;
+        out = std::strtof(s.c_str(), &end);
+        return !s.empty() && *end == '\0';
     }
 
     /**
