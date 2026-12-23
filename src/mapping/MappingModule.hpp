@@ -27,8 +27,8 @@ struct MappingModule : Module {
 	/** Set when a value or label has been sent to the controller; a module may show it on a light */
 	bool feedbackSent = false;
 
-	/** Number of maps */
-	int mapLen = 0;
+	/** Number of maps; the UI thread changes it while process() reads it */
+	std::atomic<int> mapLen{0};
     NprnAdapter nprns[MAX_CHANNELS];
 	/** [Stored to JSON] */
 	int midiOptions[MAX_CHANNELS];

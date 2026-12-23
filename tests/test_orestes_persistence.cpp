@@ -31,3 +31,9 @@ static int memoryRegistered = (memory::registerMemoryTests<RSBATechModules::Ores
 #include "library_cases.hpp"
 
 static int libraryRegistered = (library::registerLibraryTests<RSBATechModules::OrestesOne::OrestesOneModule>("Orestes-One", "OrestesOne"), 0);
+
+#ifdef STRESS_TESTS
+#include "stress_module_cases.hpp"
+
+static int stressRegistered = (stress::registerStressTests<RSBATechModules::OrestesOne::OrestesOneModule>("Orestes-One", "OrestesOne"), 0);
+#endif

@@ -5,8 +5,9 @@
 # Pass a test name substring to run a subset: make run FILTER=Osc
 #
 # make tsan builds everything, plus the stress_*.cpp threading tests, with ThreadSanitizer
-# into build/tsan and runs it. The stress tests reproduce known threading bugs, so expect
-# ThreadSanitizer reports (or a crash) until those are fixed: docs/review/phase1-threading.md.
+# into build/tsan and runs it (stress_module_cases.hpp too, included by the module test files).
+# The stress tests reproduce threading bugs that have been fixed (docs/review/phase1-threading.md),
+# so ThreadSanitizer should report nothing.
 #
 # make asan builds the tests with AddressSanitizer into build/asan and runs them: it reports
 # use-after-free, double free and out-of-bounds access where they happen.
@@ -38,6 +39,8 @@ CXXFLAGS += -I$(RACK_DIR)/include -I$(RACK_DIR)/dep/include -I../src
 CXXFLAGS += -DREPO_ROOT='"$(abspath ..)"'
 LDFLAGS += -L$(RACK_DIR) -lRack
 ifdef TSAN
+	# Also the module stress tests in stress_module_cases.hpp
+	CXXFLAGS += -DSTRESS_TESTS
 	CXXFLAGS += -fsanitize=thread
 	LDFLAGS += -fsanitize=thread
 endif

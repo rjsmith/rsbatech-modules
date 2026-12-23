@@ -178,13 +178,13 @@ void MappingModule::processMappings(float sampleTime, bool stepParameterChange, 
 	int feedbackSent = 0;
 
 	for (int id = 0; id < mapLen; id++) {
-		int nprn = nprns[id].getNprn();
-		if (nprn < 0)
-			continue;
-
-		// Get Module
+		// Get Module. Check it first: the UI thread resets a slot while it is unmapped (T8)
 		Module* module = paramHandles[id].module;
 		if (!module)
+			continue;
+
+		int nprn = nprns[id].getNprn();
+		if (nprn < 0)
 			continue;
 
 		// Get ParamQuantity
@@ -412,7 +412,10 @@ void MappingModule::stepUi() {
 void MappingModule::resendFeedback() {
 	for (int i = 0; i < MAX_CHANNELS; i++) {
 		lastValueOut[i] = -1;
-		nprns[i].resetValue();
+		// An unmapped slot's adapter belongs to the UI thread (T8)
+		if (paramHandles[i].moduleId >= 0) {
+			nprns[i].resetValue();
+		}
 	}
 }
 
@@ -442,11 +445,12 @@ void MappingModule::clearMap(int id, bool midiOnly) {
 void MappingModule::clearMaps_WithLock() {
 	learningId = -1;
 	for (int id = 0; id < MAX_CHANNELS; id++) {
+		// Reset the slot only while process() can't use it (T8)
+		unmapSlot(id);
 		nprns[id].reset();
 		textLabel[id] = "";
 		midiOptions[id] = 0;
 		rackParam[id].reset();
-		APP->engine->updateParamHandle(&paramHandles[id], -1, 0, true);
 		refreshParamHandleText(id);
 	}
 	mapLen = 1;
@@ -482,11 +486,12 @@ void MappingModule::updateMapLen() {
 		if (nprns[id].getNprn() >= 0 || paramHandles[id].moduleId >= 0)
 			break;
 	}
-	mapLen = id + 1;
+	int len = id + 1;
 	// Add an empty "Mapping..." slot
-	if (mapLen < MAX_CHANNELS) {
-		mapLen++;
+	if (len < MAX_CHANNELS) {
+		len++;
 	}
+	mapLen = len;
 }
 
 void MappingModule::commitLearn() {
