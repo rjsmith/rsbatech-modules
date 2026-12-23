@@ -33,6 +33,9 @@ one-off script. It is still worth running before a release (see L3).
 | L4 | VCV-Pro Compressor's mapping exists only in the factory library | The per-plugin file can't rebuild it | Test (`KNOWN_BUG`), git history |
 | L5 | Two per-plugin file names break the naming rule | Tools and people that parse the version from the name get it wrong | Test (`KNOWN_BUG`) |
 | L6 | Three mappings added since 2.1.9 have no `[MAP]` line in `CHANGELOG.md` | The release notes miss them | git history |
+| L7 | The "Manage library mappings" plugin list looks up a slug in a map keyed by display name | Menu items leak each time it opens; 4msCompany is listed twice | Code path traced, data |
+
+How the library's size affects memory and timing is measured in [Library size](#library-size) below.
 
 ### Already correct
 
@@ -186,12 +189,110 @@ v2.0.36", Venom 2.13.2 by "Updated Venom mappings to v2.14.5").
 
 **Suggested fix.** Add the three `[MAP]` lines before the release. No test: it would need git history.
 
+### L7. The plugin list in "Manage library mappings"
+
+**Where.** The menu builds a `std::map<std::string, MidimapPluginItem*>` keyed by the plugin's display name,
+but checks for an existing item with the plugin **slug**: `l.find(it.first.first)`
+([OrestesOneWidget.cpp:1143-1155](../../src/OrestesOneWidget.cpp#L1143-L1155),
+[PyladesWidget.cpp:1208-1220](../../src/PyladesWidget.cpp#L1208-L1220)).
+
+**Effect.**
+- When the slug and name differ, the lookup always misses. 415 of the 759 factory entries have a different
+  slug and name (for example `SurgeXTRack` and "Surge XT"). Each one creates a new `MidimapPluginItem` that
+  replaces the previous one in the map. The replaced items are never added to a menu, so they leak: a few
+  hundred widgets each time the menu opens.
+- The list has one item per display name, not per plugin. The factory library's 4msCompany entries use two
+  names, "4ms" and "4msCompany", so 4msCompany appears twice, and each item lists all its modules. Two
+  plugins with the same display name would be merged into one item showing only one plugin's modules.
+- The map sorts by byte value, so names starting with a lowercase letter or a digit don't sort with the rest.
+
+**Evidence.** Code path traced, and the slug and name pairs counted in the factory library. No test: it is
+menu-building code in the widget.
+
+**Suggested fix.** Key the map by slug and sort the items by name when adding them to the menu. This goes
+together with the grouped submenus suggested under [Library size](#library-size).
+
 ## Effect on the fix order
 
 - **L3** belongs with the first group of crash fixes (alongside P1 and P7). It is the one finding here
   that ordinary use can hit, with shipped data. L2 is the same loop and should go in the same change.
 - **L1, L4, L5 and L6** are data and documentation fixes for the maintainer. L6 should be done before
   tagging 2.1.10. L1 needs remapping in Rack.
+- **L7** is a small UI fix; do it together with the grouped submenus below.
+
+## Library size
+
+How the factory library's size affects the modules as it grows. The measurements used temporary code in
+the test build, not kept in the repository. Libraries 2, 5 and 10 times the current size were made by
+copying the factory entries under new module names.
+
+### Growth
+
+| Release | Date | Modules | Mapped parameters |
+| --- | --- | --- | --- |
+| v2.1.0 | 2024-11-24 | 533 | 7,499 |
+| v2.1.5 | 2025-03-02 | 623 | 8,492 |
+| v2.1.9 | 2025-08-22 | 699 | 9,637 |
+| `v2.1.10` branch | 2026-12-23 | 759 | 10,496 |
+
+About 110 modules a year. At that rate the library doubles around 2032, so the 5x and 10x columns below
+are stress cases, not forecasts.
+
+### Cost by size
+
+| | now (759 modules, 893 KB) | 2x | 5x | 10x |
+| --- | --- | --- | --- | --- |
+| Memory each module holds | 1.2 MB | 2.4 MB | 6.1 MB | 12 MB |
+| Peak memory while parsing (freed afterwards) | 11 MB | 23 MB | 56 MB | 113 MB |
+| Load time (of which jansson's parse) | 34 ms (27) | 70 ms (54) | 178 ms (136) | 358 ms (271) |
+| Save time | 32 ms | 65 ms | 162 ms | 323 ms |
+
+- Most of the load time is jansson's parse, and jansson is built optimised inside `libRack`. Only the
+  module's own loop is unoptimised in the test build, so these times are close to a release build's.
+- The parse peak is about 15 times the file size: jansson builds a hash table for every parameter object.
+- Every cost grows in a straight line with the library. Rack sets no memory limit for a plugin.
+- **Not affected by size:** the patch file, Rack's autosave and the undo history, which store only the
+  library's file name. The controllers never receive the library: the E1 and TouchOSC get the current
+  module and the list of modules in the patch.
+
+### What makes the size matter
+
+1. **Audio dropouts (phase 2 P8).** Undo of this module's changes, and loading a module preset, reload the
+   whole library inside Rack's `moduleFromJson()`, which holds the engine's exclusive lock. Measured: a
+   second thread waiting for the engine's shared lock, which the audio thread takes for each block, waited
+   the whole load: **37 ms now, 379 ms at 10x**. An audio block at 48 kHz and 256 samples is 5.3 ms, so
+   this is already a dropout and grows with the library.
+2. **A leak each time a module goes away (phase 5 M1).** Deleting a module, or closing or loading a patch,
+   leaks the whole library: 1.2 MB now, 12 MB at 10x. Over a long session of patch changes this is where
+   memory use builds up.
+3. **One copy per module (phase 2 P5).** Each Orestes-One and Pylades module in a patch holds its own copy.
+4. **A full rewrite on every save.** Each mapping save rewrites the whole file on the UI thread (32 ms now),
+   opened in place with `fopen(…, "w")`. A crash during the save leaves a truncated file, which phase 2's P3
+   then replaces with the factory library. A larger file widens that window.
+5. **First run.** A new install loads the factory library and writes a copy to the user folder, about 70 ms
+   once.
+
+### Suggestions
+
+- **Fix P8.** Load the library on the UI thread, not in `dataFromJson()`. This removes the dropout at any
+  library size.
+- **Fix M1 and P5 together.** Keep one shared, reference-counted library for the process instead of a copy
+  per module (it fits the shared-code proposal in phase 4).
+- **Save safely.** Write to a temporary file and rename it over the library, as Rack's own autosave does.
+- **Group the library menu alphabetically.** "Manage library mappings" lists every plugin in one menu: 53
+  display names today, and the list grows with every mapping release. Rack's `Menu` scrolls with the mouse
+  wheel, so it still works, but it gets slow to use. Instead, show submenus by first letter in groups such
+  as "0-9", "A-C", "D-F", …, "V-Z", each listing its plugins sorted case-insensitively. Today's names are
+  uneven: 13 start with V, 8 with S, and several letters have none. So:
+  - choose the group boundaries from the names (for example, about 10 plugins per group, splitting only
+    between letters), or use fixed groups and leave out the empty ones;
+  - keep the flat list while there are only a few plugins (for example, 20 or fewer), so a user's small
+    library isn't hidden behind a menu level;
+  - build the list from L7's corrected map, keyed by slug, so each plugin appears once.
+
+  The same applies to Pylades, which has the same menu code.
+- **Not needed yet:** splitting the factory library into several files, or parsing it lazily. With the
+  fixes above, the current single file is fine for many years at the current growth rate.
 
 ## Reproducing
 
