@@ -36,18 +36,21 @@ as agreement for the findings in it.
 
 ### Stage 0: Decisions (no code)
 
-| Decision | Findings | Suggestion |
-| --- | --- | --- |
-| One full-scale value for both modules and the TouchOSC layout | Q2, R7 | 16383 everywhere |
-| Whether a module forgets the controller's last value after sending | Q4 | |
-| Whether Initialize resets Pylades' network settings | Q5 | |
-| Whether to change the E1-to-plugin SysEx manufacturer id | R8 | A protocol break: 2.2.0 and a new `E1_PRESET_VERSION` |
-| The automap NRPN scheme | E1 | NRPN = i + i/36, capped at 216 |
-| Remove theme 2, or add bright panels (the panel artwork is CC BY-NC-ND) | U3 | |
-| The host-name length limit | U2 | |
-| The `authorEmail` spelling | manifest | |
+Decided by the maintainer on 2026-12-23:
 
-The R8 decision sets the version of the second release (2.1.11 or 2.2.0).
+| Decision | Findings | Decided |
+| --- | --- | --- |
+| One full-scale value for both modules and the TouchOSC layout | Q2, R7 | **16383 everywhere.** Pylades changes from 16384, and the TouchOSC layout from 16535 |
+| Whether a module forgets the controller's last value after sending | Q4 | **Forget, as Pylades does**, in both modules |
+| What Initialize does with Pylades' network settings | Q5 | **Turn receiving and sending off, keep the IP and ports** |
+| Whether to change the E1-to-plugin SysEx manufacturer id | R8 | **Keep `00 7F 7F`.** No protocol break |
+| The automap NRPN scheme | E1 | **NRPN = i + i/36, in both modules.** The first 216 parameters land on the 216 controls both layouts have; later ones stay unmapped |
+| Theme 2 ("bright"), which has no panels | U3 | **Remove it.** Any value other than 1 (Dark) falls back to Light |
+| The host-name length limit | U2 | **Raise it to 253** (the longest DNS name) |
+| The `authorEmail` spelling | manifest | **Change it to `rsbatechnology`** |
+
+Keeping the SysEx id means the second release is **2.1.11**, and the E1 preset changes in stage 9 are a
+patch revision with no new `E1_PRESET_VERSION`.
 
 ### Stage 1: 2.1.10 data and documentation
 
@@ -135,13 +138,12 @@ These can be prepared in parallel with stages 4-8 and pushed together with stage
 - **E1 preset** (`electra-one/`), following `electra-one/CLAUDE.md`:
   - E9 first: write `main-tests.lua`.
   - Then E2, E3, E5, E6, E7 and E8 in one preset revision.
-  - The manufacturer id too, if R8 changed it.
 - **TouchOSC layout:** R7, the scale set to the Q2 value.
 
 **Check:** each push from the Electra One desktop app runs `main-tests.lua` on the controller. That needs
 the E1 connected, but no manual steps.
 
-### Stage 10: Release 2.1.11, or 2.2.0 if R8 changed the id
+### Stage 10: Release 2.1.11
 
 - **Manual session 2** (below), then tag.
 
