@@ -4,6 +4,7 @@
 #include "ControllerLink.hpp"
 #include "../components/ParamHandleIndicator.hpp"
 #include <array>
+#include <atomic>
 #include <memory>
 #include <string>
 #include <vector>
@@ -37,17 +38,36 @@ struct MappingModule : Module {
 	bool clearMapsOnLoad;
 
     // Flags to indicate command received from the controller to be processed in widget tick() thread
-    bool cmdNext;
-    bool cmdPrev;
-    bool cmdSelect;
-    bool cmdApply;
-    bool cmdApplyRackMapping;
-    math::Vec selectedModulePos;
-    bool cmdResendFeedback;
-    bool cmdVersionPoll;
+    /** Commands from the controller. The decoders set them on the engine thread; the widget's step() and
+     *  process() take them. One atomic bit set, so a command can't be lost or half-read (T9). */
+    enum Command : uint32_t {
+        CMD_NEXT = 1 << 0,
+        CMD_PREV = 1 << 1,
+        CMD_SELECT = 1 << 2,
+        CMD_APPLY = 1 << 3,
+        CMD_APPLY_RACK_MAPPING = 1 << 4,
+        CMD_LIST_MODULES = 1 << 5,
+        CMD_RESEND_FEEDBACK = 1 << 6,
+        CMD_VERSION_POLL = 1 << 7,
+    };
+    std::atomic<uint32_t> commands{0};
+    /** The rack position CMD_SELECT asks for. Stored before CMD_SELECT is set. */
+    std::atomic<float> selectedModuleX{0.f};
+    std::atomic<float> selectedModuleY{0.f};
+
+    void requestCommand(uint32_t command) { commands.fetch_or(command); }
+    void cancelCommand(uint32_t command) { commands.fetch_and(~command); }
+    /** True if the command was requested; it is cleared */
+    bool takeCommand(uint32_t command) { return commands.fetch_and(~command) & command; }
+    bool hasCommand(uint32_t command) const { return commands & command; }
+    void requestSelect(math::Vec pos) {
+        selectedModuleX = pos.x;
+        selectedModuleY = pos.y;
+        requestCommand(CMD_SELECT);
+    }
+    math::Vec selectedModulePos() const { return math::Vec(selectedModuleX, selectedModuleY); }
 
     int sendEndMessage = 0;
-    bool cmdListMappedModules;
     // Re-usable list of mapped modules
     std::vector< RackMappedModuleListItem > mappedModuleList;
     size_t INITIAL_MAPPED_MODULE_LIST_SIZE = 100;

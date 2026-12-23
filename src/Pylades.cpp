@@ -333,7 +333,7 @@ private:
 			if (!isValidPort(txPort)) txPort = TXPORT_DEFAULT;
 			int port = std::stoi(txPort);
 			oscSender.start(ip, port);
-			resendFeedback();
+			requestCommand(CMD_RESEND_FEEDBACK);
 		} else {
 			oscSender.stop();
 		}
@@ -392,25 +392,24 @@ private:
 			return onControllerValue(nprn, value);
 		} else if (address == OSCMSG_NEXT_MODULE) {
 			// DEBUG("Received an OSC Next Command");
-            cmdNext = true;
+            requestCommand(CMD_NEXT);
             return true;
 		} else if (address == OSCMSG_PREV_MODULE) {
             // DEBUG("Received an OSC Prev Command");
-            cmdNext = false;
-            cmdPrev = true;
+            cancelCommand(CMD_NEXT);
+            requestCommand(CMD_PREV);
             return true;
 		} else if (address == OSCMSG_SELECT_MODULE) {
             // DEBUG ("Received an OSC Module Select Command");
             if (msg.getArgType(0) != osc::FLOAT_TYPE_TAG || msg.getArgType(1) != osc::FLOAT_TYPE_TAG)
                 return false;
-            cmdSelect = true;
             float moduleY = msg.getArgAsFloat(0);
             float moduleX = msg.getArgAsFloat(1);
-            selectedModulePos = Vec(moduleX, moduleY);
+            requestSelect(Vec(moduleX, moduleY));
             return true;
 		} else if (address == OSCMSG_LIST_MODULES) {
             // DEBUG("Received an OSC List Mapped Modules Command");
-            cmdListMappedModules = true;
+            requestCommand(CMD_LIST_MODULES);
             return true;
         } else if (address == OSCMSG_RESET_PARAM) {
         	// DEBUG("Received an OSC Reset Parameter Command for id %d", cmdResetParameterNPRN);
@@ -421,20 +420,20 @@ private:
             return true;
         } else if (address == OSCMSG_RESEND) {
         	// DEBUG("Received an OSC Re-send OSC Feedback Command");
-            cmdResendFeedback = true;
+            requestCommand(CMD_RESEND_FEEDBACK);
             return true;
         } else if (address == OSCMSG_APPLY_MODULE) {
         	// Remotely switch on the "apply" mode, so next mouse click will apply mapped settings for selected module
         	// DEBUG("Received an OSC Apply Module Command");
-	        cmdApply = true;
+	        requestCommand(CMD_APPLY);
 	        return true;	
         } else if (address == OSCMSG_APPLY_RACK_MAPPING) {
         	// DEBUG("Received an OSC Apply Rack Mapping Command");
-	        cmdApplyRackMapping = true;
+	        requestCommand(CMD_APPLY_RACK_MAPPING);
 	        return true;
         } else if (address == OSCMSG_VERSION_POLL) {
         	// DEBUG("Received an OSC Version Poll Command");
-	        cmdVersionPoll = true;
+	        requestCommand(CMD_VERSION_POLL);
 	        return true;
 		} else {
 			WARN("Discarding unknown OSC message. OSC message had address: %s and %i args", msg.getAddress().c_str(), (int)msg.getNumArgs());

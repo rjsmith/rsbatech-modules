@@ -81,14 +81,8 @@ void MappingModule::onReset() {
 	overlayEnabled = true;
 	clearMapsOnLoad = false;
 	
-	cmdNext = false;
-	cmdPrev = false;
-	cmdSelect = false;
-	cmdApply = false;
-	cmdApplyRackMapping = false;
-	cmdListMappedModules = false;
+	commands = 0;
 	cmdResetParameter = false;
-	cmdVersionPoll = false;
 	midiMapLibraryFilename.clear();
 	libraryNeedsLoading = true;
 	autosaveMappingLibrary = true;
@@ -150,7 +144,7 @@ void MappingModule::process(const ProcessArgs &args) {
 		}
 	}
 
-	if (cmdResendFeedback || (midiResendPeriodically && midiResendDivider.process())) {
+	if (takeCommand(CMD_RESEND_FEEDBACK) || (midiResendPeriodically && midiResendDivider.process())) {
 		resendFeedback();
 	}
 
@@ -341,21 +335,15 @@ void MappingModule::processMappings(float sampleTime, bool stepParameterChange, 
 
 void MappingModule::processCommands() {
 
-    if (cmdListMappedModules) {
-        cmdListMappedModules = false;
+    if (takeCommand(CMD_LIST_MODULES)) {
         sendMappedModulesList();
         return;
     }
 
-    if (cmdResendFeedback) {
-        cmdResendFeedback = false;
-    }
-
-    if (cmdVersionPoll) {
+    if (takeCommand(CMD_VERSION_POLL)) {
     	// Send the OrestesOne plugin version to E1
     	std::string o1PluginVersion = model->plugin->version;
     	link->sendVersion(o1PluginVersion);
-    	cmdVersionPoll = false;
     }
 
 }

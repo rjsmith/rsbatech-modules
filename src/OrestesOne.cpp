@@ -445,14 +445,14 @@ struct OrestesOneModule : MappingModule {
                     // Next
                     case 0x01: {
                         // DEBUG("Received an E1 Next Command");
-                        cmdNext = true;
+                        requestCommand(CMD_NEXT);
                         return true;
                     }
                     // Prev
                     case 0x02: {
                         // DEBUG("Received an E1 Prev Command");
-                        cmdNext = false;
-                        cmdPrev = true;
+                        cancelCommand(CMD_NEXT);
+                        requestCommand(CMD_PREV);
                         return true;
                     }
                     // Module Select
@@ -463,14 +463,13 @@ struct OrestesOneModule : MappingModule {
                         float moduleY, moduleX;
                         if (!floatFromSysEx(msg.bytes, pos, moduleY) || !floatFromSysEx(msg.bytes, pos, moduleX))
                             return false;
-                        cmdSelect = true;
-                        selectedModulePos = Vec(moduleX, moduleY);
+                        requestSelect(Vec(moduleX, moduleY));
                         return true;
                     }
                     // List Mapped Modules
                     case 0x04: {
                         // DEBUG("Received an E1 List Mapped Modules Command");
-                        cmdListMappedModules = true;
+                        requestCommand(CMD_LIST_MODULES);
                         return true;
                     }
                     // Reset parameter to its default
@@ -486,25 +485,25 @@ struct OrestesOneModule : MappingModule {
                     // Re-send MIDI feedback
                     case 0x06: {
                         // DEBUG("Received an E1 Re-send MIDI Feedback Command");
-                        cmdResendFeedback = true;
+                        requestCommand(CMD_RESEND_FEEDBACK);
                         return true;
                     }
                     // Apply Module
 	                case 0x07: {
 	                	// DEBUG("Received an E1 Apply Module Command");
-	                	cmdApply = true;
+	                	requestCommand(CMD_APPLY);
 	                	return true;	
 	                }
 	                // Apply Rack Mapping
 	            	case 0x08: {
 	            		// DEBUG("Received an E1 Apply Rack Mapping Command");
-	            		cmdApplyRackMapping = true;
+	            		requestCommand(CMD_APPLY_RACK_MAPPING);
 	            		return true;
 	            	}
 	            	// Version Poll
 	            	case 0x09: {
 	            		// DEBUG("Received an E1 Version Poll Command");
-	            		cmdVersionPoll = true;
+	            		requestCommand(CMD_VERSION_POLL);
                         return true;
 	            	}
                     default: {

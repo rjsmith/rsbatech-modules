@@ -372,25 +372,19 @@ struct PyladesWidget : ThemedModuleWidget<PyladesModule>, ParamWidgetContextExte
 			}
 
 			// MEM
-			if (module->cmdPrev || expMemPrevTrigger.process(module->params[PyladesModule::PARAM_PREV].getValue())) {
-			    module->cmdPrev = false;
+			if (module->takeCommand(MappingModule::CMD_PREV) || expMemPrevTrigger.process(module->params[PyladesModule::PARAM_PREV].getValue())) {
 				expMemPrevModule();
 			}
-			if (module->cmdNext || expMemNextTrigger.process(module->params[PyladesModule::PARAM_NEXT].getValue())) {
-			    module->cmdNext = false;
+			if (module->takeCommand(MappingModule::CMD_NEXT) || expMemNextTrigger.process(module->params[PyladesModule::PARAM_NEXT].getValue())) {
 				expMemNextModule();
 			}
-			if (module->cmdSelect) {
-			    module->cmdSelect = false;
-			    expMemSelectModule(module->selectedModulePos);
-			    module->selectedModulePos = Vec(0,0);
+			if (module->takeCommand(MappingModule::CMD_SELECT)) {
+			    expMemSelectModule(module->selectedModulePos());
 			}
-			if (module->cmdApply || expMemParamTrigger.process(module->params[PyladesModule::PARAM_APPLY].getValue())) {
-				module->cmdApply = false;
+			if (module->takeCommand(MappingModule::CMD_APPLY) || expMemParamTrigger.process(module->params[PyladesModule::PARAM_APPLY].getValue())) {
 				enableLearn(LEARN_MODE::MEM);
 			}
-			if (module->cmdApplyRackMapping) {
-				module->cmdApplyRackMapping = false;
+			if (module->takeCommand(MappingModule::CMD_APPLY_RACK_MAPPING)) {
 				module->expMemApplyRackMapping();
 			}
 			module->lights[PyladesModule::LIGHT_APPLY].setBrightness(learnMode == LEARN_MODE::MEM);
@@ -1024,7 +1018,7 @@ struct PyladesWidget : ThemedModuleWidget<PyladesModule>, ParamWidgetContextExte
 		));
 		menu->addChild(createSubmenuItem("Re-send OSC feedback", "",
 			[=](Menu* menu) {
-				menu->addChild(createMenuItem("Now", "", [=]() { module->resendFeedback(); }));
+				menu->addChild(createMenuItem("Now", "", [=]() { module->requestCommand(MappingModule::CMD_RESEND_FEEDBACK); }));
 				menu->addChild(createBoolPtrMenuItem("Periodically", "", &module->midiResendPeriodically));
 			}
 		));
