@@ -12,6 +12,7 @@ struct PyladesParityTraits {
 	static RSBATechModules::RackParam& param(M* m, int id) { return m->rackParam[id]; }
 	static bool receive(M* m, int nprn, int value) { return m->processOscMessage(pylades_protocol::fader(nprn, value)); }
 	static std::vector<std::string> transportKeys() { return {"receiving", "sending", "ip", "txPort", "rxPort"}; }
+	static void enableSending(M* m) { m->sending = true; }
 };
 
 static int parityRegistered = (parity::registerParityTests<PyladesParityTraits::M, PyladesParityTraits>("Pylades", "Pylades",

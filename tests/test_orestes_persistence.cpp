@@ -14,6 +14,7 @@ struct OrestesParityTraits {
 		return m->midiProcessMessage(orestes_protocol::sysex({0x00, nprn >> 7, nprn & 0x7F, value >> 7, value & 0x7F}));
 	}
 	static std::vector<std::string> transportKeys() { return {"midiInput", "midiOutput", "midiCtrlOutput"}; }
+	static void enableSending(M*) {}
 };
 
 static int parityRegistered = (parity::registerParityTests<OrestesParityTraits::M, OrestesParityTraits>("Orestes-One", "OrestesOne",

@@ -2,6 +2,7 @@
 #include "OrestesOne.hpp"
 #include "MapModuleBase.hpp"
 #include "mapping/MappingLibrary.hpp"
+#include "mapping/ControllerLink.hpp"
 #include "components/MenuLabelEx.hpp"
 #include "components/SubMenuSlider.hpp"
 #include "components/MidiWidget.hpp"
@@ -18,33 +19,29 @@
 namespace RSBATechModules {
 namespace OrestesOne {
 
-struct OrestesOneOutput : midi::Output {
-
-    void sendCCMsg(int cc, int value) {
-        midi::Message m;
-        m.setStatus(0xb);
-        m.setNote(cc);
-        m.setValue(value);
-        sendMessage(m);
-    }
-
-};
-
-struct E1MidiOutput : OrestesOneOutput {
+/**
+ * The link to the Electra One: packed NRPN values on one MIDI output, control updates and Lua commands on the other.
+ */
+struct E1Link : ControllerLink {
+	midi::Output& valueOutput;
+	midi::Output& ctrlOutput;
 	std::array<int, MAX_CHANNELS> lastNPRNValues{};
-    midi::Message m;
+	/** Message buffer for sends from the engine thread */
+	midi::Message m;
+	/** Message buffer for beginModuleChange(), which is called from the UI thread */
+	midi::Message uiMessage;
 
-    E1MidiOutput() {
-		reset();
+	E1Link(midi::Output& valueOutput, midi::Output& ctrlOutput) : valueOutput(valueOutput), ctrlOutput(ctrlOutput) {
+		forgetSentValues();
 		m.bytes.reserve(512);
+		uiMessage.bytes.reserve(512);
 	}
 
-	void reset() {
+	void forgetSentValues() override {
 		std::fill_n(lastNPRNValues.begin(), MAX_CHANNELS, -1);
-    	m.bytes.clear();
 	}
 
-    void sendE1ControlUpdate(int id, const char* name, const char* displayValue) {
+    void sendControlUpdate(int id, const std::string& name, const std::string& displayValue) override {
         // See https://docs.electra.one/developers/midiimplementation.html#control-update
 
         // E1 VCVRack preset controls NPRM parameter numbers are offset by 2 from their preset controller Id
@@ -71,10 +68,10 @@ struct E1MidiOutput : OrestesOneOutput {
         // Build control-update-json-data
         // {"name":name,"value":{"id":"value","text":displayValue}}
         json_t* valueJ = json_object();
-        json_object_set_new(valueJ, "text", json_string(displayValue));
+        json_object_set_new(valueJ, "text", json_string(displayValue.c_str()));
         json_object_set_new(valueJ, "visible", json_boolean(true));
         json_t* rootJ = json_object();
-        json_object_set_new(rootJ, "name", json_string(name));
+        json_object_set_new(rootJ, "name", json_string(name.c_str()));
         json_object_set_new(rootJ, "value", valueJ);
         // Write the JSON straight into the message, without allocating a string
         size_t start = m.bytes.size();
@@ -86,24 +83,24 @@ struct E1MidiOutput : OrestesOneOutput {
         // SysEx closing byte
         m.bytes.push_back(0xf7);
         // DEBUG("Sending control update e1 ctrl %id, value %s", id, displayValue);
-        sendMessage(m);
+        ctrlOutput.sendMessage(m);
 
    }
 
    /**
     * Inform E1 that a change module action is starting
     */
-   void changeE1Module(const std::string moduleDisplayName, float moduleY, float moduleX, int maxNprnId, const std::array<std::string, MAX_PAGES>& pageLabels) {
+   void beginModuleChange(const std::string& key, const std::string& moduleDisplayName, math::Vec pos, int maxNprnId, const std::array<std::string, MAX_PAGES>& pageLabels) override {
         // Truncate module name to keep string length less than 128 characters
-        auto raw = string::f("changeE1Module(%s, %g, %g, %d)", luaString(moduleDisplayName, 50).c_str(), moduleY, moduleX, maxNprnId);
-        sendE1ExecuteLua(raw.c_str());
+        auto raw = string::f("changeE1Module(%s, %g, %g, %d)", luaString(moduleDisplayName, 50).c_str(), pos.y, pos.x, maxNprnId);
+        sendE1ExecuteLua(uiMessage, raw.c_str());
 
         // Send page labels, if any defined, as separate lua command messages
         for (int i = 0; i < MAX_PAGES; i++) {
             std::string pageLabel = pageLabels[i];
             if (!pageLabel.empty()) {
                 auto raw = string::f("changePageLabel(%s, %d)", luaString(pageLabel, 100).c_str(), i + 1);
-                sendE1ExecuteLua(raw.c_str());
+                sendE1ExecuteLua(uiMessage, raw.c_str());
             } 
         }   
 
@@ -112,23 +109,21 @@ struct E1MidiOutput : OrestesOneOutput {
  	/**
  	 * Inform E1 that a change module sequence has completed
  	 */
-   void endChangeE1Module() {
-         sendE1ExecuteLua("endChangeE1Module()");
+   void endModuleChange() override {
+         sendE1ExecuteLua(m, "endChangeE1Module()");
    }
 
    /**
     * Sends a series of lua commands to E1 to transmit the list of mapped modules in the current Rack patch.
-    * Pass a begin() and end() of a list or vector of MappedModule objects.
     */
-   template <class Iterator>
-   void sendModuleList(Iterator begin, Iterator end) {
+   void sendModuleList(const std::vector<RackMappedModuleListItem>& modules) override {
 
         // 1. Send a startMappedModuleList lua command
         startMappedModuleList();
 
-        // 2. Loop over iterator, send a mappedModuleInfo lua command for each
-        for (Iterator it = begin; it != end; ++it) {
-            mappedModuleInfo(*it);
+        // 2. Send a mappedModuleInfo lua command for each module
+        for (const RackMappedModuleListItem& it : modules) {
+            mappedModuleInfo(it);
         }
 
         // 3. Finish with a endMappedModuleList lua command
@@ -136,25 +131,25 @@ struct E1MidiOutput : OrestesOneOutput {
    }
 
     void startMappedModuleList() {
-        sendE1ExecuteLua("startMML()");
+        sendE1ExecuteLua(m, "startMML()");
     }
 
-    void mappedModuleInfo(RackMappedModuleListItem& m) {
+    void mappedModuleInfo(const RackMappedModuleListItem& module) {
         // Truncate module display name to ensure entire string is less than 80 characters
         // to workround an Electra One issue in the beta 3.7 firmware.  This may get fixed, but
         // truncating a module disply name to max 30 characters makes sense as a longer string will not display very well 
         // on the E1 module grid buttons.
-        auto raw = string::f("mappedMI(%s, %g, %g)", luaString(m.getModuleDisplayName(), 15).c_str(), m.getY(), m.getX());
-        sendE1ExecuteLua(raw.c_str());
+        auto raw = string::f("mappedMI(%s, %g, %g)", luaString(module.getModuleDisplayName(), 15).c_str(), module.getY(), module.getX());
+        sendE1ExecuteLua(m, raw.c_str());
     }
 
     void endMappedModuleList() {
-         sendE1ExecuteLua("endMML()");
+         sendE1ExecuteLua(m, "endMML()");
     }
 
-    void sendOrestesOneVersion(std::string o1Version) {
+    void sendVersion(const std::string& o1Version) override {
         auto raw = string::f("o1Version(%s)", luaString(o1Version).c_str());
-        sendE1ExecuteLua(raw.c_str());
+        sendE1ExecuteLua(m, raw.c_str());
 
     } 
 
@@ -172,9 +167,9 @@ struct E1MidiOutput : OrestesOneOutput {
      * [8]         Value LSB (0-127)
      * [9]       0xF7 SysEx end byte
      */
-    void setPackedNPRNValue(int value, int nprn, int valueNprnIn, bool force = false) {
+    bool sendValue(int nprn, int value, int valueNprnIn, bool force) override {
 		if ((value == lastNPRNValues[nprn] || value == valueNprnIn) && !force)
-			return;
+			return false;
 		lastNPRNValues[nprn] = value;
 
   		m.bytes.clear();
@@ -199,8 +194,8 @@ struct E1MidiOutput : OrestesOneOutput {
  		m.bytes.push_back(0xf7);
 
  		// DEBUG("Sending bytes %s", hexStr(m.bytes.data(), m.getSize()).data());
-        sendMessage(m);
-
+        valueOutput.sendMessage(m);
+        return true;
     }
     
 
@@ -208,7 +203,7 @@ struct E1MidiOutput : OrestesOneOutput {
     * Execute a Lua command on the Electra One
     * @see https://docs.electra.one/developers/midiimplementation.html#execute-lua-command
     */
-   void sendE1ExecuteLua(const char* luaCommand) {
+   void sendE1ExecuteLua(midi::Message& m, const char* luaCommand) {
         // DEBUG("Execute Lua %s", luaCommand);
 
         m.bytes.clear();
@@ -229,7 +224,7 @@ struct E1MidiOutput : OrestesOneOutput {
         m.bytes.push_back(0xf7);
 
         // DEBUG("Sending bytes %s", hexStr(m.bytes.data(), m.getSize()).data());
-        sendMessage(m);
+        ctrlOutput.sendMessage(m);
 
 
    }
@@ -268,10 +263,12 @@ struct OrestesOneModule : Module {
 	/** [Stored to Json] */
 	midi::InputQueue midiInput;
 	/** [Stored to Json] */
-	E1MidiOutput midiOutput;
+	midi::Output midiOutput;
 
 	/** [Stored to Json] */
-	E1MidiOutput midiCtrlOutput;
+	midi::Output midiCtrlOutput;
+
+	E1Link link{midiOutput, midiCtrlOutput};
 
 	/** [Stored to JSON] */
 	int panelTheme = 0;
@@ -294,68 +291,9 @@ struct OrestesOneModule : Module {
 	};
 
 
-	struct MidiNPRNAdapter {
-        OrestesOneModule* module;
-        int id;
-        int current = -1;
-        uint32_t lastTs = 0;
-
-        /** [Stored to Json] */
-        int nprn;
-        /** [Stored to Json] */
-        NPRNMODE nprnMode;
-
-        bool process() {
-            int previous = current;
-
-            if (module->valuesNprnTs[nprn] > lastTs) {
-                current = module->valuesNprn[nprn];
-                lastTs = module->ts;
-            }
-
-            return current >= 0 && current != previous;
-        }
-
-        int getValue() {
-            return current;
-        }
-
-        void setValue(int value, bool sendOnly) {
-            if (nprn == -1) return;
-            module->midiOutput.setPackedNPRNValue(value, nprn, module->valuesNprn[nprn], current == -1);
-            if (!sendOnly) current = value;
-        }
-
-        void reset() {
-            nprn = -1;
-            current = -1;
-        }
-
-        void resetValue() {
-            current = -1;
-        }
-
-        int getNprn() {
-            return nprn;
-        }
-
-        void setNprn(int nprn) {
-            this->nprn = nprn;
-            current = -1;
-        }
-
-        bool get14bit() {
-            return true;
-        }
-
-        void set14bit(bool value) {
-            module->midiParam[id].setLimits(0, CONTROLLER_VALUE_MAX, -1);
-        }
-    };
-
 	/** Number of maps */
 	int mapLen = 0;
-    MidiNPRNAdapter nprns[MAX_CHANNELS];
+    NprnAdapter nprns[MAX_CHANNELS];
 	/** [Stored to JSON] */
 	int midiOptions[MAX_CHANNELS];
 	/** [Stored to JSON] */
@@ -478,8 +416,7 @@ struct OrestesOneModule : Module {
 			paramHandles[id].color = mappingIndicatorColor;
 			APP->engine->addParamHandle(&paramHandles[id]);
 			midiParam[id].setLimits(0, CONTROLLER_VALUE_MAX, -1);
-			nprns[id].module = this;
-			nprns[id].id = id;
+			nprns[id].attach(&link, valuesNprn, valuesNprnTs, &ts, &midiParam[id]);
 		}
 		indicatorDivider.setDivision(2048);
 		midiResendDivider.setDivision(APP->engine->getSampleRate() / 2);
@@ -519,10 +456,9 @@ struct OrestesOneModule : Module {
 		locked = false;
 		scrollToModule = false;
 		midiInput.reset();
+		link.forgetSentValues();
 		midiOutput.reset();
-		midiOutput.midi::Output::reset();
 		midiCtrlOutput.reset();
-		midiCtrlOutput.midi::Output::reset();
 		midiIgnoreDevices = false;
 		midiResendPeriodically = false;
 		midiResendDivider.reset();
@@ -580,7 +516,7 @@ struct OrestesOneModule : Module {
        } else {
        		paramName = textLabel[id];
        }
-       midiCtrlOutput.sendE1ControlUpdate(nprns[id].getNprn(), paramName.c_str(), ss.str().c_str());
+       link.sendControlUpdate(nprns[id].getNprn(), paramName, ss.str());
     }
 
 
@@ -828,7 +764,7 @@ struct OrestesOneModule : Module {
             INFO("Connecting to Electra One...");
         	// Send the OrestesOne plugin version to E1
         	std::string o1PluginVersion = model->plugin->version;
-        	midiCtrlOutput.sendOrestesOneVersion(o1PluginVersion);
+        	link.sendVersion(o1PluginVersion);
         	e1VersionPoll = false;
         }
 
@@ -870,7 +806,7 @@ struct OrestesOneModule : Module {
             }
         }
 
-        midiCtrlOutput.sendModuleList(e1MappedModuleList.begin(), e1MappedModuleList.end());
+        link.sendModuleList(e1MappedModuleList);
 
     }
 
@@ -1146,12 +1082,12 @@ struct OrestesOneModule : Module {
 
 	void changeE1Module(const std::string moduleName, float moduleY, float moduleX, int maxNprnId, const std::array<std::string, MAX_PAGES>& pageLabels) {
 	    // DEBUG("changeE1Module to %s", moduleName);
-	    midiCtrlOutput.changeE1Module(moduleName, moduleY, moduleX, maxNprnId, pageLabels);
+	    link.beginModuleChange("", moduleName, Vec(moduleX, moduleY), maxNprnId, pageLabels);
 	}
 
 	void endChangeE1Module() {
 	    // DEBUG("endChangeE1Module");
-	    midiCtrlOutput.endChangeE1Module();
+	    link.endModuleChange();
     }
 
 
@@ -1508,8 +1444,7 @@ struct OrestesOneModule : Module {
 		changeE1Module(m->model->getFullName(), pos.y, pos.x, maxNprnId, map->pageLabels);
 
 		clearMaps_WithLock();
-		midiOutput.reset();
-		midiCtrlOutput.reset();
+		link.forgetSentValues();
 
 		expMemModuleId = m->id;
 		int i = 0;
@@ -1558,8 +1493,7 @@ struct OrestesOneModule : Module {
         }
 		changeE1Module("Rack Mapping", 0, 0, maxNprnId, rackMapping.pageLabels);
 		clearMaps_WithLock();
-		midiOutput.reset();
-		midiCtrlOutput.reset();
+		link.forgetSentValues();
 		expMemModuleId = -1;
 
 		int i = 0;

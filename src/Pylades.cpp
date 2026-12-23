@@ -2,6 +2,7 @@
 #include "Pylades.hpp"
 #include "MapModuleBase.hpp"
 #include "mapping/MappingLibrary.hpp"
+#include "mapping/ControllerLink.hpp"
 #include "digital/ScaledMapParam.hpp"
 #include "components/MenuLabelEx.hpp"
 #include "components/SubMenuSlider.hpp"
@@ -21,23 +22,22 @@ namespace Pylades {
 
 struct PyladesModule : Module {
 
-struct OscOutput {
+struct OscLink : ControllerLink {
 	public:
 
-    OscOutput(PyladesModule& module): moduleRef(module) {
-		reset();
+    OscLink(PyladesModule& module): moduleRef(module) {
+		forgetSentValues();
 		b.reserve(1, 2);
 	}
 
-	void reset() {
+	void forgetSentValues() override {
 		std::fill_n(lastNPRNValuesSent.begin(), MAX_CHANNELS, -1);
-    	b.clear();
 	}
 
 	/**
 	 * Send fader value, and optionally rich display value and name
 	 */
-    void sendOscControlUpdate(int id, const char* name, const char* displayValue) {
+    void sendControlUpdate(int id, const std::string& name, const std::string& displayValue) override {
         
         if (moduleRef.sending) {
 	        TheModularMind::OscBundle feedbackBundle;
@@ -59,7 +59,7 @@ struct OscOutput {
    /**
     * Inform TouchOSC that a change module action is starting
     */
-   void changeOSCModule(const char* moduleName, const char* moduleDisplayName, float moduleY, float moduleX, int maxNprnId, const std::array<std::string, MAX_PAGES>& pageLabels) {
+   void beginModuleChange(const std::string& moduleName, const std::string& moduleDisplayName, math::Vec pos, int maxNprnId, const std::array<std::string, MAX_PAGES>& pageLabels) override {
 
 		if (moduleRef.sending) {
 	   		TheModularMind::OscBundle feedbackBundle;
@@ -68,8 +68,8 @@ struct OscOutput {
 			infoMessage.setAddress("/module/changing");
 			infoMessage.addStringArg(moduleName);
 			infoMessage.addStringArg(moduleDisplayName);
-			infoMessage.addFloatArg(moduleY);
-			infoMessage.addFloatArg(moduleX);
+			infoMessage.addFloatArg(pos.y);
+			infoMessage.addFloatArg(pos.x);
 			infoMessage.addIntArg(maxNprnId);
 		    for (auto it: pageLabels) {
 		    	if (!it.empty()) {
@@ -88,7 +88,7 @@ struct OscOutput {
  	/**
  	 * Inform TouchOSC that a change module sequence has completed
  	 */
-   void endChangeE1Module() {
+   void endModuleChange() override {
 
    		if (moduleRef.sending) {
 	       	TheModularMind::OscBundle feedbackBundle;
@@ -104,10 +104,8 @@ struct OscOutput {
 
    /**
     * Sends a series of lua commands to TouchOSC to transmit the list of mapped modules in the current Rack patch.
-    * Pass a begin() and end() of a list or vector of MappedModule objects.
     */
-   template <class Iterator>
-   void sendModuleList(Iterator begin, Iterator end, int numMappedModules) {
+   void sendModuleList(const std::vector<RackMappedModuleListItem>& modules) override {
 
 		if (moduleRef.sending) {
 			
@@ -117,9 +115,9 @@ struct OscOutput {
 	        TheModularMind::OscBundle modulesBundle;
 	        modulesBundle.reserve(1,10);
 	        int bundleMessageCount = 0;
-	        // 2. Loop over iterator, Send a OscMessage for each mapped module
-	        for (Iterator it = begin; it != end; ++it) {
-	            mappedModuleInfo(*it, modulesBundle);
+	        // 2. Send a OscMessage for each mapped module
+	        for (const RackMappedModuleListItem& it : modules) {
+	            mappedModuleInfo(it, modulesBundle);
 	            bundleMessageCount++;
 	            if (bundleMessageCount == 10) {
 	            	// flush bundle
@@ -148,7 +146,7 @@ struct OscOutput {
 		moduleBundle.addMessage(moduleMessage);
 		moduleRef.oscSender.sendBundle(moduleBundle);
     }
-    void mappedModuleInfo(RackMappedModuleListItem& m, TheModularMind::OscBundle& mappedModulesBundle) {
+    void mappedModuleInfo(const RackMappedModuleListItem& m, TheModularMind::OscBundle& mappedModulesBundle) {
 		TheModularMind::OscMessage moduleMessage;
 		moduleMessage.setAddress("/module/mappedmodule");
 		moduleMessage.addStringArg(m.getModuleKey());
@@ -165,7 +163,7 @@ struct OscOutput {
 		moduleRef.oscSender.sendBundle(moduleBundle);
     }
     
-    void sendPyladesVersion(std::string o1Version) {
+    void sendVersion(const std::string& o1Version) override {
 
     	if (moduleRef.sending) {
 	    	TheModularMind::OscBundle feedbackBundle;
@@ -180,9 +178,9 @@ struct OscOutput {
 
     } 
 
-    bool setPackedNPRNValue(int value, int nprn, int valueNprnIn, bool force = false) {
+    bool sendValue(int nprn, int value, int valueNprnIn, bool force) override {
 
-		if ((value == lastNPRNValuesSent[nprn] || value == valueNprnIn || !moduleRef.sending) && !force) {
+		if (!moduleRef.sending || ((value == lastNPRNValuesSent[nprn] || value == valueNprnIn) && !force)) {
 			return false;
 		}
     	// DEBUG("Sending value %d nprn %d valueNprnIn %d lastNPRNValuesSent %d force %d", value, nprn, valueNprnIn, lastNPRNValuesSent[nprn], force);
@@ -241,76 +239,12 @@ private:
 		NUM_LIGHTS
 	};
 
-	struct OscNPRNAdapter {
-        PyladesModule* module;
-        int id;
-        int current = -1;
-        uint32_t lastTs = 0;
-
-        /** [Stored to Json] */
-        int nprn;
-        /** [Stored to Json] */
-        NPRNMODE nprnMode;
-
-        bool process() {
-            int previous = current;
-
-            // If Pylades has received a new OSC fader message since the one stored in this adapter, replace it
-            if (module->valuesNprnTs[nprn] > lastTs) {
-                current = module->valuesNprn[nprn];
-                lastTs = module->ts;
-            }
-
-            return current >= 0 && current != previous;
-        }
-
-        int getValue() {
-            return current;
-        }
-
-        void setValue(int value, bool sendOnly) {
-            if (nprn == -1) return;
-            if (module->oscOutput.setPackedNPRNValue(value, nprn, module->valuesNprn[nprn], current == -1)) {
-            	// Assume OSC client will assign its control to the value we just sent, without waiting to find out if it did
-            	module->valuesNprn[nprn] = -1;
-            }
-            if (!sendOnly) current = value;
-        }
-
-        void reset() {
-            nprn = -1;
-            current = -1;
-
-        }
-
-        void resetValue() {
-            current = -1;
-        }
-
-        int getNprn() {
-            return nprn;
-        }
-
-        void setNprn(int nprn) {
-            this->nprn = nprn;
-            current = -1;
-        }
-
-        bool get14bit() {
-            return true;
-        }
-
-        void set14bit(bool value) {
-            module->rackParam[id].setLimits(0, CONTROLLER_VALUE_MAX, -1);
-        }
-    };
-
-    OscOutput oscOutput = OscOutput(*this); 
+    OscLink link = OscLink(*this);
 
 	/** Number of maps */
 	int mapLen = 0;
 	/** Models the state of each external NPRN control, and wraps sending an updated parameter value via OSC */
-    OscNPRNAdapter nprns[MAX_CHANNELS];
+    NprnAdapter nprns[MAX_CHANNELS];
 	/** [Stored to JSON] */
 	int midiOptions[MAX_CHANNELS];
 	/** [Stored to JSON] */
@@ -443,8 +377,7 @@ private:
 			paramHandles[id].color = mappingIndicatorColor;
 			APP->engine->addParamHandle(&paramHandles[id]);
 			rackParam[id].setLimits(0, CONTROLLER_VALUE_MAX, -1);
-			nprns[id].module = this;
-			nprns[id].id = id;
+			nprns[id].attach(&link, valuesNprn, valuesNprnTs, &ts, &rackParam[id]);
 		}
 		indicatorDivider.setDivision(2048);
 		lightDivider.setDivision(2048);
@@ -484,7 +417,7 @@ private:
 		}
 		locked = false;
 		scrollToModule = false;
-		oscOutput.reset();
+		link.forgetSentValues();
 		
 		oscIgnoreDevices = false;
 		oscResendPeriodically = false;
@@ -584,7 +517,7 @@ private:
        } else {
        		paramName = textLabel[id];
        }
-       oscOutput.sendOscControlUpdate(nprns[id].getNprn(), paramName.c_str(), ss.str().c_str());
+       link.sendControlUpdate(nprns[id].getNprn(), paramName, ss.str());
     }
 
     void process(const ProcessArgs &args) override {
@@ -972,7 +905,7 @@ private:
         if (oscVersionPoll) {
         	// Send the Pylades plugin version to TouchOSC
         	std::string o1PluginVersion = model->plugin->version;
-        	oscOutput.sendPyladesVersion(o1PluginVersion);
+        	link.sendVersion(o1PluginVersion);
         	oscVersionPoll = false;
         }
 
@@ -996,7 +929,6 @@ private:
         std::list<Widget*>::iterator it = modules.begin();
 
         oscMappedModuleList.clear();
-        int count = 0;
         // Scan over all rack modules, determine if each is parameter-mapped
         for (; it != modules.end(); it++) {
             ModuleWidget* mw = dynamic_cast<ModuleWidget*>(*it);
@@ -1012,10 +944,9 @@ private:
                     mw->box.pos.x
                 };
                 oscMappedModuleList.push_back(item);
-                count++;
             }
         }
-        oscOutput.sendModuleList(oscMappedModuleList.begin(), oscMappedModuleList.end(), count);
+        link.sendModuleList(oscMappedModuleList);
 
     }
 
@@ -1028,12 +959,12 @@ private:
 
 	void changeOSCModule(const char* moduleName, const char* moduleDisplayName, float moduleY, float moduleX, int maxNprnId, const std::array<std::string, MAX_PAGES>& pageLabels) {
 	    // DEBUG("changeOSCModule to %s", moduleName);
-	    oscOutput.changeOSCModule(moduleName, moduleDisplayName, moduleY, moduleX, maxNprnId, pageLabels);
+	    link.beginModuleChange(moduleName, moduleDisplayName, Vec(moduleX, moduleY), maxNprnId, pageLabels);
 	}
 
 	void endChangeE1Module() {
 	    // DEBUG("endChangeE1Module");
-	    oscOutput.endChangeE1Module();
+	    link.endModuleChange();
     }
 
 	void clearMap(int id, bool midiOnly = false) {
@@ -1389,7 +1320,7 @@ private:
 		changeOSCModule(m->model->name.c_str(), m->model->getFullName().c_str(), pos.y, pos.x, maxNprnId, map->pageLabels);
 
 		clearMaps_WithLock();
-		oscOutput.reset();
+		link.forgetSentValues();
 
 		expMemModuleId = m->id;
 		int i = 0;
@@ -1438,7 +1369,7 @@ private:
         }
 		changeOSCModule("RackMapping", "Rack Mapping", 0, 0, maxNprnId, rackMapping.pageLabels);
 		clearMaps_WithLock();
-		oscOutput.reset();
+		link.forgetSentValues();
 		expMemModuleId = -1;
 
 		int i = 0;

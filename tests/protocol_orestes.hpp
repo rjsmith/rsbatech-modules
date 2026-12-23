@@ -3,7 +3,7 @@
 // test_orestes_persistence.cpp after src/OrestesOne.cpp, whose types it uses.
 //
 // Inbound: midi::Message values are passed to midiProcessMessage(), as process() does.
-// Outbound: a stand-in midi::OutputDevice records what E1MidiOutput sends.
+// Outbound: a stand-in midi::OutputDevice records what E1Link sends.
 //
 // Code review phase 3: docs/review/phase3-protocol.md (findings R1-R4).
 #include "test.hpp"
@@ -14,7 +14,7 @@
 namespace orestes_protocol {
 
 using RSBATechModules::OrestesOne::OrestesOneModule;
-using RSBATechModules::OrestesOne::E1MidiOutput;
+using RSBATechModules::OrestesOne::E1Link;
 using RSBATechModules::MAX_NPRN_ID;
 using RSBATechModules::MAX_PAGES;
 using RSBATechModules::RackMappedModuleListItem;
@@ -199,32 +199,35 @@ TEST("Orestes-One protocol: a module select with a bad position does not crash")
 // --- Outbound ---
 
 TEST("Orestes-One protocol: a parameter value is sent as packed NRPN SysEx") {
-	E1MidiOutput out;
-	Recorder rec(out);
-	out.setPackedNPRNValue(16383, 299, -1);
+	rack::midi::Output port;
+	E1Link out(port, port);
+	Recorder rec(port);
+	out.sendValue(299, 16383, -1, false);
 	CHECK_EQ(rec.sent.size(), 1u);
 	if (rec.sent.size() == 1)
 		CHECK(rec.sent[0] == std::vector<uint8_t>({0xF0, 0x00, 0x7F, 0x7F, 0x00, 0x02, 0x2B, 0x7F, 0x7F, 0xF7}));
 	// Unchanged, or equal to what the E1 last sent: not sent again unless forced
-	out.setPackedNPRNValue(16383, 299, -1);
-	out.setPackedNPRNValue(5, 299, 5);
+	out.sendValue(299, 16383, -1, false);
+	out.sendValue(299, 5, 5, false);
 	CHECK_EQ(rec.sent.size(), 1u);
-	out.setPackedNPRNValue(16383, 299, -1, true);
+	out.sendValue(299, 16383, -1, true);
 	CHECK_EQ(rec.sent.size(), 2u);
 }
 
 TEST("Orestes-One protocol: the version reply is a Lua o1Version() call") {
-	E1MidiOutput out;
-	Recorder rec(out);
-	out.sendOrestesOneVersion("2.1.10-abc1234");
+	rack::midi::Output port;
+	E1Link out(port, port);
+	Recorder rec(port);
+	out.sendVersion("2.1.10-abc1234");
 	CHECK_EQ(rec.sent.size(), 1u);
 	if (rec.sent.size() == 1) CHECK_EQ(Recorder::lua(rec.sent[0]), std::string("o1Version(\"2.1.10-abc1234\")"));
 }
 
 TEST("Orestes-One protocol: a control update is 7-bit SysEx with the E1 control id and JSON") {
-	E1MidiOutput out;
-	Recorder rec(out);
-	out.sendE1ControlUpdate(200, "Fr\xC3\xA9q \"A\"", "1.0 kHz");
+	rack::midi::Output port;
+	E1Link out(port, port);
+	Recorder rec(port);
+	out.sendControlUpdate(200, "Fr\xC3\xA9q \"A\"", "1.0 kHz");
 	CHECK_EQ(rec.sent.size(), 1u);
 	if (rec.sent.size() != 1) return;
 	const std::vector<uint8_t>& b = rec.sent[0];
@@ -241,13 +244,14 @@ TEST("Orestes-One protocol: a control update is 7-bit SysEx with the E1 control 
 }
 
 TEST("Orestes-One protocol: Lua commands for module change and module list are 7-bit SysEx") {
-	E1MidiOutput out;
-	Recorder rec(out);
+	rack::midi::Output port;
+	E1Link out(port, port);
+	Recorder rec(port);
 	std::array<std::string, MAX_PAGES> labels{{"Osc", "", "Filt\xC3\xA9r", "", "", ""}};
-	out.changeE1Module("VCO \xE2\x80\x93 Analog", 38380, 1515, 12, labels);
-	out.endChangeE1Module();
+	out.beginModuleChange("", "VCO \xE2\x80\x93 Analog", rack::math::Vec(1515, 38380), 12, labels);
+	out.endModuleChange();
 	std::vector<RackMappedModuleListItem> list{{"Fundamental-VCO", "VCO", 38380, 1515}};
-	out.sendModuleList(list.begin(), list.end());
+	out.sendModuleList(list);
 	CHECK_EQ(rec.sent.size(), 7u);
 	for (auto& b : rec.sent) {
 		CHECK(sevenBitBody(b));
@@ -267,12 +271,13 @@ TEST("Orestes-One protocol: Lua commands for module change and module list are 7
 // and page labels into a Lua "..." string with string::f() and no escaping, so a quote or backslash broke the
 // command or ran other Lua on the E1.
 TEST("Orestes-One protocol: quotes, backslashes and line breaks in names are escaped in Lua commands") {
-	E1MidiOutput out;
-	Recorder rec(out);
+	rack::midi::Output port;
+	E1Link out(port, port);
+	Recorder rec(port);
 	std::array<std::string, MAX_PAGES> labels{{"Say \"hi\"", "back\\", "two\nlines", "", "", ""}};
-	out.changeE1Module("Mod \"X\"", 1, 2, 3, labels);
+	out.beginModuleChange("", "Mod \"X\"", rack::math::Vec(2, 1), 3, labels);
 	std::vector<RackMappedModuleListItem> list{{"k", "dir\\", 1, 2}, {"k2", "123456789012345\"", 3, 4}};
-	out.sendModuleList(list.begin(), list.end());
+	out.sendModuleList(list);
 	for (auto& b : rec.sent) {
 		std::string cmd = Recorder::lua(b);
 		if (!wellFormedLuaCall(cmd)) test::fail(__FILE__, __LINE__, "not a well-formed Lua call: " + cmd);
@@ -296,14 +301,15 @@ static void countingFree(void* p) { if (p) liveJsonAllocs--; std::free(p); }
 // Regression test. The bug it caught: R4: sendE1ControlUpdate() never frees the string from json_dumps() and
 // never calls json_decref(rootJ), so every control update sent to the E1 leaks, on the engine thread.
 TEST("Orestes-One protocol: a control update frees its JSON") {
-	E1MidiOutput out;
-	Recorder rec(out);
+	rack::midi::Output port;
+	E1Link out(port, port);
+	Recorder rec(port);
 	json_malloc_t oldMalloc;
 	json_free_t oldFree;
 	json_get_alloc_funcs(&oldMalloc, &oldFree);
 	liveJsonAllocs = 0;
 	json_set_alloc_funcs(countingMalloc, countingFree);
-	for (int i = 0; i < 100; i++) out.sendE1ControlUpdate(i, "Cutoff", "440 Hz");
+	for (int i = 0; i < 100; i++) out.sendControlUpdate(i, "Cutoff", "440 Hz");
 	json_set_alloc_funcs(oldMalloc, oldFree);
 	CHECK_EQ(liveJsonAllocs, 0L);
 }

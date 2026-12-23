@@ -7,6 +7,7 @@
 //   static RackParam& param(M*, int id)            the module's mapped-parameter scaler
 //   static bool receive(M*, int nprn, int value)   feed one controller value in, as process() does
 //   static std::vector<std::string> transportKeys() patch keys that only this module saves
+//   static void enableSending(M*)                  turn the link to the controller on, if it can be off
 //
 // Code review phase 4: docs/review/phase4-parity.md (findings Q1-Q4).
 #include "test.hpp"
@@ -98,6 +99,17 @@ struct Cases {
 		CHECK_EQ(m->valuesNprn[1], -1);
 	}
 
+	static void forgetsControllerValueAfterSending(const char* slug) {
+		// Decision Q4 (phase 4): after sending a value, assume the controller's control has taken it
+		test::ModuleFixture f(slug);
+		std::unique_ptr<M> m(f.create<M>());
+		T::enableSending(m.get());
+		CHECK(T::receive(m.get(), 5, 100));
+		m->nprns[0].setNprn(5);
+		m->nprns[0].setValue(200, false);
+		CHECK_EQ(m->valuesNprn[5], -1);
+	}
+
 	static void fullScaleIs14Bit(const char* slug) {
 		test::ModuleFixture f(slug);
 		std::unique_ptr<M> m(f.create<M>());
@@ -132,6 +144,7 @@ void registerParityTests(const std::string& n, const char* slug, const char* ful
 	};
 	reg("saves the shared patch keys plus its transport's own", nullptr, &Cases<M, T>::savesSharedKeys);
 	reg("controller values are received the same way", nullptr, &Cases<M, T>::receivesValuesTheSameWay);
+	reg("after sending a value, the controller's last value is forgotten", nullptr, &Cases<M, T>::forgetsControllerValueAfterSending);
 	reg("a mapped parameter's full scale is 14-bit (16383)", fullScaleBug, &Cases<M, T>::fullScaleIs14Bit);
 	reg("Initialize resets scroll-to-module", scrollBug, &Cases<M, T>::initializeResetsScrollToModule);
 	reg("a new module's saved state doesn't depend on leftover memory", uninitBug, &Cases<M, T>::newModuleStateIsInitialised);
