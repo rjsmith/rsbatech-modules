@@ -18,6 +18,14 @@
 - [FIX] Undo and redo now work for deleting module or plugin mappings, importing mappings, and "automap all modules"
 - [FIX] Undo and loading a module preset no longer read the mapping library while Rack's audio engine is paused, which could cause an audio dropout
 - [FIX] Pylades now uses the same 14-bit full scale (0-16383) as Orestes-One
+- [FIX] Quotes, backslashes and line breaks in module names and page labels no longer break the commands sent to the Electra One
+- [FIX] Orestes-One: a module change from the Rack panel no longer garbles a control update sent to the Electra One at the same moment
+- [FIX] Orestes-One now forgets the Electra One's last value for a control once it sends that control a new value, as Pylades does
+- [FIX] Pylades: turning sending or receiving off and on, or removing the module, while TouchOSC is in use can no longer crash Rack or stop Pylades receiving
+- [FIX] Pylades sends to TouchOSC from its own thread, so sending no longer takes time from Rack's audio engine, and looking up the host name no longer freezes Rack. The send light now shows only when Pylades can send
+- [FIX] Resending every mapped parameter to the controller is spread over several steps, to avoid audio dropouts
+- [FIX] Pylades' host field takes host names up to 253 characters (it was 15)
+- [FIX] Orestes-One ignores an incomplete NRPN sequence sent as MIDI CCs, and MIDI system messages other than SysEx
 - [MAP] Mapped VostokInstruments v2.0.0
 - [MAP] Mapped TeknoLogical v2.0.2
 - [MAP] Mapped Venom Chaos Boxes v2.0.0

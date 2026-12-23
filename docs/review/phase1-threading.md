@@ -19,6 +19,7 @@ Nothing in `src/` was changed. This document reports findings and suggests fixes
 | T6 | Restarting the OSC receiver can permanently stop it receiving | Pylades | Feature stops working | Code path traced |
 | T2 | Blocking and bursty work on the engine thread | Both | Audio dropouts; stack overflow risk | Code path traced |
 | T9 | Command flags shared between threads as plain `bool` | Both | Rare lost command | Code path traced |
+| T10 | Module change on the UI thread shares the engine thread's SysEx buffer | Orestes-One | Garbled message to the E1 | Code path traced (found in stage 5) |
 
 "Crash" means a data race on a pointer, container or `std::string`, which can corrupt memory. Most of these
 need an unlucky overlap in timing, so they show up as rare, hard-to-reproduce crashes rather than every
@@ -257,6 +258,22 @@ engine sets it again, and `e1SelectedModulePos` can be read half-updated. Low im
 **Suggested fix.** Make the flags `std::atomic<bool>` and use `exchange(false)` to read-and-clear. Publish
 `e1SelectedModulePos` before setting its flag.
 
+### T10. Module change on the UI thread shares the engine thread's SysEx buffer
+
+Found while doing stage 5 of the work order, and fixed there.
+
+**Where.** `expMemApply()` and `expMemApplyRackMapping()` run on the UI thread (the widget's prev, next and
+apply buttons, and its menus). They call `changeE1Module()` on `midiCtrlOutput`. `process()` uses the same
+`E1MidiOutput` for control updates, the module list and the end of a module change. All of them built their
+SysEx in one member `midi::Message m`.
+
+**Problem.** If a module change overlaps a control update, both threads write `m.bytes` at once, so the E1
+can get a mixed-up message. The `std::vector` can also be reallocated under the other thread.
+
+**Fix (stage 5).** `E1Link` builds `beginModuleChange()` in its own `uiMessage` buffer. Rack's MIDI output
+driver queues messages and sends them from its own thread, so the two threads' calls to `sendMessage()`
+are safe.
+
 ## Reproducing
 
 ```sh
@@ -265,6 +282,7 @@ RACK_DIR=~/Projects/Rack-SDK make -C tests tsan
 
 This builds the unit tests plus `tests/stress_osc_threading.cpp` with ThreadSanitizer, into `tests/build/tsan`.
 At `4ffadbe` it reports 16 data races (T4, T5) and exits non-zero. All three stress tests run to completion.
+Since stage 5 of the work order (T4, T5 fixed) it reports nothing and all tests pass.
 The module-level findings (T1, T3, T7, T8) are in code the unit tests cannot reach without changing `src/`;
 the failure scenarios above are the manual way to provoke them in Rack. As timing bugs, they will not
 reproduce reliably.

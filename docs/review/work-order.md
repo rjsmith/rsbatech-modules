@@ -133,10 +133,35 @@ section as a test, so the P8 dropout can't come back.
 
 **Check:** the protocol tests, and ThreadSanitizer is clean for T4 and T5.
 
+**Done** (7b03511, 9c824d8, 1065814, e691ed1, f997639 and the commit that records it).
+- `make test`: 148 passed, 0 failed, 1 known bug (E1). `tsan` is clean: no reports, and every test
+  passes, including all three stress tests. `asan` reports nothing; `leaks` reports only the test names. Our
+  sources build without warnings.
+- `ControllerLink` and one `NprnAdapter` are in `src/mapping/ControllerLink.hpp`. `E1Link` and `OscLink`
+  implement the link, and both modules use the one adapter.
+- Q4 was done here, not in stage 6: the merged adapter forgets the controller's last value in both modules.
+- New finding T10 (phase 1): Orestes-One built its UI-thread module-change SysEx in the same buffer as the
+  engine thread's sends. `E1Link` now has one buffer per thread. Rack's MIDI driver already sends from its
+  own thread, so Orestes-One needs no sender thread of its own.
+- T4: oscpack's break flag is now a `std::atomic<bool>` (POSIX and Win32). `stop()` repeats the break until
+  the listener thread finishes, because `Run()` clears the flag when it starts.
+- T2: Pylades builds each OSC packet without allocating and queues it, with a sequence number, on a
+  lock-free queue for its thread (engine or UI). `OscSender`'s thread sends the packets oldest first, about
+  once a millisecond, and is the only thread that touches the socket (T5). Orestes-One still formats its
+  feedback text in `process()`. Both modules send the value and label of at most 32 parameters per mapping
+  step, so a full resend is spread over several steps.
+- U2: the host is looked up on the sender thread, so `start()` no longer blocks. `dataFromJson()` still
+  starts the sockets itself, because neither start blocks now. The host field takes 253 characters, but it
+  doesn't scroll, so stage 7 should still look at how long names show.
+- R8: the Pylades force-send item is fixed by `OscLink::sendValue()`, which checks that sending is on first.
+- Not pushed: CI has not built these commits yet. The Win32 oscpack change is built only by CI.
+- Needs a person with the hardware (stage 10 session): TouchOSC over a real network with a host name, the
+  send light when the host can't be found, and an E1 module change with quotes in a page label.
+
 ### Stage 6: Refactoring steps 4-5: `MappingModule` and shared persistence
 
 - T1, T3, T7, T8, T9.
-- The Q4 and Q5 decisions.
+- The Q5 decision (Q4 was done in stage 5).
 - The E1 automap scheme.
 
 **Check:** the full ThreadSanitizer stress suite is clean. From here it is a permanent gate.
@@ -144,7 +169,7 @@ section as a test, so the P8 dropout can't come back.
 ### Stage 7: Refactoring step 6: the shared widget template
 
 - L7, with the grouped "A-C", "D-F", ... library menus.
-- U2: the host field length.
+- U2: the host field length (raised to 253 in stage 5; the field doesn't scroll long names yet).
 - U3.
 - The rest of U4: page labels cut by bytes, label undo.
 - M5: menu items that outlive their module.
