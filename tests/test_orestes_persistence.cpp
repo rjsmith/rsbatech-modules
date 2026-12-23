@@ -20,3 +20,7 @@ static int parityRegistered = (parity::registerParityTests<OrestesParityTraits::
 	nullptr,
 	"Q1: OrestesOneModule never sets scrollToModule: not in the constructor, not in onReset(). Pylades sets it in onReset().",
 	"Q1: scrollToModule is left uninitialised in a new Orestes-One module, so it saves whatever was in memory."), 0);
+
+#include "memory_cases.hpp"
+
+static int memoryRegistered = (memory::registerMemoryTests<RSBATechModules::OrestesOne::OrestesOneModule>("Orestes-One", "OrestesOne"), 0);

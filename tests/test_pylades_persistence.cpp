@@ -19,3 +19,7 @@ static int parityRegistered = (parity::registerParityTests<PyladesParityTraits::
 	nullptr,
 	"Q3: PyladesModule never initialises receiving and sending (only dataFromJson() sets them), so a new module "
 	"saves whatever was in memory, and reopening the patch can start the OSC receiver or sender unasked."), 0);
+
+#include "memory_cases.hpp"
+
+static int memoryRegistered = (memory::registerMemoryTests<RSBATechModules::Pylades::PyladesModule>("Pylades", "Pylades"), 0);

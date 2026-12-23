@@ -7,6 +7,13 @@
 # make tsan builds everything, plus the stress_*.cpp threading tests, with ThreadSanitizer
 # into build/tsan and runs it. The stress tests reproduce known threading bugs, so expect
 # ThreadSanitizer reports (or a crash) until those are fixed: docs/review/phase1-threading.md.
+#
+# make asan builds the tests with AddressSanitizer into build/asan and runs them: it reports
+# use-after-free, double free and out-of-bounds access where they happen.
+# make leaks (macOS) runs the normal test binary under the system `leaks` tool and lists memory
+# still allocated but unreachable when it exits. The crash tests don't run there (leaks stops
+# forked children). Known bugs leak, so expect a report:
+# docs/review/phase5-memory.md.
 
 RACK_DIR ?= ../..
 include $(RACK_DIR)/arch.mk
@@ -14,6 +21,9 @@ include $(RACK_DIR)/arch.mk
 ifdef TSAN
 	BUILD := build/tsan
 	TEST_SOURCES := $(wildcard *.cpp)
+else ifdef ASAN
+	BUILD := build/asan
+	TEST_SOURCES := $(filter-out stress_%.cpp,$(wildcard *.cpp))
 else
 	BUILD := build
 	TEST_SOURCES := $(filter-out stress_%.cpp,$(wildcard *.cpp))
@@ -30,6 +40,10 @@ LDFLAGS += -L$(RACK_DIR) -lRack
 ifdef TSAN
 	CXXFLAGS += -fsanitize=thread
 	LDFLAGS += -fsanitize=thread
+endif
+ifdef ASAN
+	CXXFLAGS += -fsanitize=address -fno-omit-frame-pointer
+	LDFLAGS += -fsanitize=address
 endif
 
 ifdef ARCH_MAC
@@ -55,11 +69,17 @@ SRC_UNDER_TEST += $(wildcard ../src/osc/oscpack/ip/*.cpp) $(wildcard ../src/osc/
 SOURCES := $(TEST_SOURCES) $(SRC_UNDER_TEST)
 OBJECTS := $(patsubst %.cpp,$(BUILD)/%.o,$(subst ../,up/,$(SOURCES)))
 
-.PHONY: all run tsan clean
+.PHONY: all run tsan asan leaks clean
 all: run
 
 tsan:
 	$(MAKE) TSAN=1 run
+
+asan:
+	$(MAKE) ASAN=1 run
+
+leaks: $(TARGET)
+	RSBATECH_TESTS_NO_FORK=1 MallocStackLogging=1 leaks --atExit -- ./$(TARGET) $(FILTER)
 
 run: $(TARGET)
 	./$(TARGET) $(FILTER)

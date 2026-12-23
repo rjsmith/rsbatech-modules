@@ -82,7 +82,10 @@ struct ModuleFixture {
 };
 
 // Returns "" if fn() returned normally in a child process, otherwise how the child ended.
+// With RSBATECH_TESTS_NO_FORK set (make leaks, whose tool stops forked children at exit),
+// fn() is not run and the result is "not run"; only known-bug tests use this.
 inline std::string runsWithoutCrash(std::function<void()> fn) {
+	if (std::getenv("RSBATECH_TESTS_NO_FORK")) return "not run (RSBATECH_TESTS_NO_FORK)";
 	std::fflush(nullptr);
 	pid_t pid = fork();
 	if (pid == 0) {
