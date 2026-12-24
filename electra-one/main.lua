@@ -8,7 +8,7 @@
 -- ** Global variables
 --
 local SEMVER_PATTERN <const> = "^(%d)%.(%d+)%.%d+"
-local E1_PRESET_VERSION <const> = "2.1.6"
+local E1_PRESET_VERSION <const> = "2.1.10"
 local e1MajorVersion, e1MinorVersion = string.match(E1_PRESET_VERSION, SEMVER_PATTERN)
 -- Mapped Parameters - related
 local maxControllerId -- Sent from VCVRack, this is the highest mapped controller id used for current displayed mapping.
@@ -41,8 +41,6 @@ local SETTINGS_NEXT_CONTROLLER_ID <const> = 318
 local SETTINGS_RESET_CONTROLLER_ID <const> = 319
 local SETTINGS_RELOAD_MML_CONTROLLER_ID <const> = 320
 
-local SETTINGS_SAVE_TO_E1_CONTROLLER_ID <const> = 325
-
 local E1_WARNING_GROUP_ID <const> = 272 -- on page 1
 local MODULE_GRID_WARNING_GROUP_ID <const> = 273 -- on page 12
 local MODULE_GRID_TITLE_GROUP_ID <const> = 223 -- on page 12
@@ -57,7 +55,6 @@ local START_POLLING_ORESTES_ONE <const> = 50 -- poll every 5 seconds
 local pollingOrestesOneCountdown = 0
 local isO1Compatible = false
 local ignoreEndMML = false -- If true, ignores the endMML() external call (preventing displaying the re-loaded module grid info)
-local loadingMML = false -- if true, indicates an on-going module mapping list (MML) process
 
 -- User - configurable settings
 local settingDoubleTapEnabled = true
@@ -69,6 +66,9 @@ local settingPrevEnabled = true
 local settingNextEnabled = true
 local settingResetEnabled = true
 local settingReloadMMLEnabled = true
+-- False until onReady has run: the toggles ignore the calls the firmware
+-- makes while loading the preset, which would turn every setting off
+local ready = false
 
 
 -- Development
@@ -80,7 +80,7 @@ local debug = 0 -- set to 1 to turn on logging
 local doubleTouchWindowSize <const> = 5 -- Time = doubleTouchWindowSize * 100ms
 
 -- Valid Pot Combinations
-validCombos = {
+local validCombos = {
   2096, -- 5,6,12
   7,  -- 1,2,3
   14, -- 2,3,4
@@ -105,27 +105,26 @@ validCombos = {
 }
 
 -- Status Variables Pot Touch Action
-potStatus = 0
-doubleTouchWindow = 0
-onePotDoubleTouchWindow = 0
-lastPotTouched = -1
-firstTime = false
+local potStatus = 0
+local doubleTouchWindow = 0
+local onePotDoubleTouchWindow = 0
+local lastPotTouched = -1
 
 -- enable Timer Events and set Timer Period to 100ms
 timer.setPeriod (100)
 timer.enable ()
 
 -- Time Callback to handle Time-based Actions
-function timer.onTick ()
+function timer.onTick (ticks)
   if (doubleTouchWindow > 0) then 
-    doubleTouchWindow = doubleTouchWindow -1 
+    doubleTouchWindow = math.max(0, doubleTouchWindow - ticks)
   end
   if (onePotDoubleTouchWindow > 0) then 
-    onePotDoubleTouchWindow = onePotDoubleTouchWindow -1  
+    onePotDoubleTouchWindow = math.max(0, onePotDoubleTouchWindow - ticks)
   end
   
   if (windowStopCountdown > 0) then
-    windowStopCountdown = windowStopCountdown - 1
+    windowStopCountdown = math.max(0, windowStopCountdown - ticks)
     if (windowStopCountdown == 0) then
       -- Automatically resume window rendering, in case something else has got stuck
       log("Resuming window rendering")
@@ -134,7 +133,7 @@ function timer.onTick ()
   end
 
   if (pollingOrestesOneCountdown > 0 and orestesOneVersion == "") then
-    pollingOrestesOneCountdown = pollingOrestesOneCountdown - 1
+    pollingOrestesOneCountdown = math.max(0, pollingOrestesOneCountdown - ticks)
     if (pollingOrestesOneCountdown == 0) then
       -- Poll orestes one to see if it alive and find out what its version is
       sendVCVRackPollVersion()
@@ -148,7 +147,6 @@ end
 function preset.onReady()
 
     log("VCV Rack 2 preset initialisation")
-    firstTime = false
     -- Initialise E1 with current mapped parameters
     events.subscribe(PAGES | POTS)
     pagePosition = {startCol = 1, startRow = 1}
@@ -197,6 +195,7 @@ function preset.onReady()
     orestesOneVersion = ""
     sendVCVRackPollVersion()
 
+    ready = true
 end
 
 --
@@ -204,6 +203,9 @@ end
 -- Forward to mapped E1 parameter
 --
 function midi.onSysex(midiInput, sysexBlock)
+
+  -- A packed NPRN message is 10 bytes; reading past the end raises
+  if (sysexBlock:getLength() < 10) then return end
 
   -- Check for Orestes-One custom MIDI manufacturer id
   if (sysexBlock:peek(2) ~= 0x00 or sysexBlock:peek(3) ~= 0x7F or sysexBlock:peek(4) ~= 0x7F) then return end
@@ -230,19 +232,16 @@ function parameterMap.onChange(valueObjects, origin, midiValue)
   local control = valueObjects[1]:getControl()
   local parameter = control:getId() - 2
   
-  -- If Settings page "Save TO E1" has been pressed
-  if (parameter == 291 and midiValue == 127) then saveSettingsToE1() return end
-    
   if (parameter > LAST_CONTROL_ID) then return end
   
   -- Build Packed NPRN MIDI message
   --    * [1-3]       0x00 0x7F 0x7F Placeholder MIDI Manufacturer Id
-  --    * [4]         0x01 Control update
+  --    * [4]         0x00 Control update
   --    * [5]         NPRN id MSB (0-127)
   --    * [6]         NPRN id LSB (0-127)
   --    * [7]         Value MSB (0-127)
   --    * [8]         Value LSB (0-127)
-  sysexBlock = {}
+  local sysexBlock = {}
   table.insert(sysexBlock, 0x00)
   table.insert(sysexBlock, 0x7F)
   table.insert(sysexBlock, 0x7F)
@@ -332,7 +331,6 @@ end
 
 -- Start of Mapped Module List
 function startMML()
-  loadingMML = true
   VCVRackModuleList = initVCVRackModuleList()
 end
 
@@ -345,7 +343,6 @@ end
 
 -- End of Mapped Module List, now display module grid
 function endMML()
-  loadingMML = false
   if (ignoreEndMML) then 
     log ("Ignoring endMML call")
     return
@@ -525,7 +522,7 @@ end
 -- Encode float number as length byte + ascii string bytes
 function sysex_encode(ord)
   local s = string.format("%g", ord)
-  out = {}
+  local out = {}
   local slen = #s
   table.insert(out, slen)
   for i = 1, #s do
@@ -581,7 +578,7 @@ function showNextPageHint()
     end
 
     -- Compare maxControllerId with pageId to determine if there are more pages with mapped controls
-    if ((pageNum * 37) < maxControllerId) then
+    if ((pageNum * 37) <= maxControllerId) then
       groups.get(nextPageGroupId):setVisible(true)
     else
       groups.get(nextPageGroupId):setVisible(false)
@@ -796,10 +793,6 @@ function mapGridToPageButtons(moduleGridPage, firstControlId)
     end
     
     for colIdx, col in ipairs(row) do
-      if (selectGridIdx == (1 + (6 * selectGridRowIdx))) then
-        -- More than 6 modules on row, skip rest of row
-        break
-      end  
       local modulePos = {}
       modulePos.x = col.x
       modulePos.y = col.y
@@ -899,7 +892,7 @@ function changeModuleGridRow(valueObject, value)
   if (pages.getActive():getId() ~= 12) then return end
 
   -- Map the 7bit midi value 0 .. 127 to 1 .. numGridRows
-  newPageRow = math.clamp(math.floor(((numGridRows / 128 ) * (value + 1)) + 0.5), 1, numGridRows)
+  local newPageRow = math.clamp(math.floor(((numGridRows / 128 ) * (value + 1)) + 0.5), 1, numGridRows)
   if (newPageRow ~= pagePosition.startRow) then
     pagePosition.startRow = newPageRow
     displayMappedModules()
@@ -912,7 +905,7 @@ function changeModuleGridCol(valueObject, value)
   if (pages.getActive():getId() ~= 12) then return end
   
   -- Map the 7bit midi value 0 .. 127 to 1 .. maxGridCols
-  newPageCol = math.clamp(math.floor(((maxGridCols / 128 ) * (value + 1)) + 0.5), 1, maxGridCols)
+  local newPageCol = math.clamp(math.floor(((maxGridCols / 128 ) * (value + 1)) + 0.5), 1, maxGridCols)
   if (newPageCol ~= pagePosition.startCol) then
     pagePosition.startCol = newPageCol
     displayMappedModules()
@@ -936,14 +929,6 @@ function clearModuleGrid()
 
   showModuleGridWarning("Loading module information...", GREEN, true)
 
-end
-
--- Visually prepare Module Grid page before sending request to O1 to load module list
-function prepareModuleGrid()
-  -- ignore if current page is not the module grid page
-  if (pages.getActive():getId() ~= 12) then return end
-
-  showModuleGridWarning("Loading module information...", GREEN, true)
 end
 
 function showModuleGridRow(valueObject, value)
@@ -1144,6 +1129,7 @@ function initSettingsPage()
 end
 
 function toggleDoubleTap(valueObject, value)
+    if not ready then return end
     if (value == 0) then 
       settingDoubleTapEnabled = false
     else
@@ -1151,6 +1137,7 @@ function toggleDoubleTap(valueObject, value)
     end
 end
 function togglePageNav(valueObject, value)
+    if not ready then return end
     if (value == 0) then 
       settingPageNavEnabled = false
     else
@@ -1158,6 +1145,7 @@ function togglePageNav(valueObject, value)
     end
 end
 function toggleRack(valueObject, value)
+    if not ready then return end
     if (value == 0) then 
       settingRackEnabled = false
     else
@@ -1165,6 +1153,7 @@ function toggleRack(valueObject, value)
     end
 end
 function toggleApply(valueObject, value)
+    if not ready then return end
     if (value == 0) then 
       settingApplyEnabled = false
     else
@@ -1172,6 +1161,7 @@ function toggleApply(valueObject, value)
     end
 end
 function toggleSelMod(valueObject, value)
+    if not ready then return end
     if (value == 0) then 
       settingSelectModulesEnabled = false
     else
@@ -1179,6 +1169,7 @@ function toggleSelMod(valueObject, value)
     end
 end
 function togglePrev(valueObject, value)
+    if not ready then return end
     if (value == 0) then 
       settingPrevEnabled = false
     else
@@ -1186,6 +1177,7 @@ function togglePrev(valueObject, value)
     end
 end
 function toggleNext(valueObject, value)
+    if not ready then return end
     if (value == 0) then 
       settingNextEnabled = false
     else
@@ -1193,6 +1185,7 @@ function toggleNext(valueObject, value)
     end
 end
 function toggleReset(valueObject, value)
+    if not ready then return end
     if (value == 0) then 
       settingResetEnabled = false
     else
@@ -1200,6 +1193,7 @@ function toggleReset(valueObject, value)
     end
 end
 function toggleReloadMML(valueObject, value)
+    if not ready then return end
     if (value == 0) then 
       settingReloadMMLEnabled = false
     else
@@ -1245,7 +1239,13 @@ function loadSettingsOnE1()
 
 end
 
--- Locally load settings
+-- Settings page "SAVE TO E1" pad
+function saveSettings(valueObject, value)
+  if not ready or value == 0 then return end
+  saveSettingsToE1()
+end
+
+-- Locally save settings
 function saveSettingsToE1()
 
   log ("Saving settings")
