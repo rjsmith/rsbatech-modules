@@ -17,13 +17,7 @@ mind: when you fix or port something, check whether upstream already solved it t
 
 ## Layout
 
-- `src/plugin.{hpp,cpp}`: plugin entry point. Registers `modelOrestesOne` and `modelPylades`.
-- `src/RSBATechModules.hpp`: shared types (`MemParam`, `MemModule`, `RackParam`, …) and constants such as `FACTORY_LIBRARY_FILENAME`.
-- `src/MapModuleBase.hpp`: the mapping context-menu widgets (from PackOne).
-- `src/mapping/MappingLibrary.{hpp,cpp}`: the mapping library both modules use: entries, file format, loading and saving, one shared library per file, and the undo step for library changes.
-- `src/mapping/MappingModule.{hpp,cpp}`: `MappingModule`, the base class of both modules. It holds everything they share: mapping, learning, feedback, the library commands, saving and loading. A module adds its transport through a few hooks (`receiveMessages()`, `processLights()`, `transportReset()`, `transportToJson()`/`transportFromJson()`) and passes the controller's values to `onControllerValue()`.
-- `src/mapping/ControllerLink.hpp`: what a module sends to its controller (`ControllerLink`, implemented by `E1Link` in Orestes-One and `OscLink` in Pylades), and the `NprnAdapter` both modules use for each mapping's control.
-- `src/ui/`, `src/components/`, `src/components.hpp`: widgets. `src/digital/ScaledMapParam.hpp` is ported from PackOne.
+- `src/MapModuleBase.hpp` and `src/digital/ScaledMapParam.hpp` are ported from PackOne.
 - `src/osc/oscpack/`: third-party oscpack, patched to build on macOS arm64. Change it only when you must.
 - `res/`: panel SVGs (`dark/`, `bright/` themes), components and fonts. Licensed CC BY-NC-ND 4.0, unlike the GPL code.
 - `presets/`: module mapping libraries (see below). The whole folder ships in the plugin.
@@ -55,14 +49,11 @@ RACK_DIR=~/Projects/Rack-SDK-arm64 make test       # build and run the unit test
 
 ### Unit tests (`tests/`)
 
-- A small harness in `tests/test.hpp` (`TEST`, `CHECK`, `CHECK_EQ`, `CHECK_NEAR`) and one `test_*.cpp` per area. The runner links against the SDK's `libRack`. `test_main.cpp` sets up a Rack context with an `Engine`, because `ParamQuantity` reads values through `APP->engine`.
-- Run a subset with `make -C tests RACK_DIR=... run FILTER=Osc` (matches on test name).
-- `make -C tests RACK_DIR=... tsan` also builds `stress_*.cpp` threading tests with ThreadSanitizer (into `tests/build/tsan`). With it, the two module test files also include `stress_module_cases.hpp`, which runs each module in an `Engine` on its own thread while the test learns, clears and saves on the UI thread. They reproduce races that have been fixed (T4, T5, T8 in `docs/review/phase1-threading.md`), so ThreadSanitizer should report nothing; keep it that way. `make test` leaves them out.
-- `make -C tests RACK_DIR=... asan` runs the tests under AddressSanitizer (into `tests/build/asan`); `make -C tests RACK_DIR=... leaks` (macOS) runs them under the system `leaks` tool. ASan should print no reports. `leaks` reports the test names the harness keeps for the whole run, so it exits non-zero; any other leak is new. Under `leaks` the forked crash checks don't run (`docs/review/phase5-memory.md`).
-- They cover the header-only code (`ScaledMapParam`, `RackParam`, `MemModule`, the `src/osc/` classes), `MappingLibrary` (`test_mapping_library.cpp`), the modules' saving and loading, and their controller protocols. They compile `src/` unchanged: `test_orestes_persistence.cpp` and `test_pylades_persistence.cpp` `#include` the module `.cpp` files, and `module_fixture.hpp` gives a module a stand-in plugin/model and a scratch Rack user folder. Shared cases for both modules are in `persistence_cases.hpp`; protocol tests are in `protocol_orestes.hpp` and `protocol_pylades.hpp`, checks that the two modules behave alike are in `parity_cases.hpp`, memory ownership tests are in `memory_cases.hpp`, checks against the Electra One preset's layout are in `e1_preset_cases.hpp` (Orestes-One only), and how library entries are applied is in `library_cases.hpp`, all included by the same two files (each module `.cpp` can be compiled into the runner only once). `test_assets.cpp` checks `plugin.json`, that its version matches the README badge and `CHANGELOG.md`, and that the panels and fonts the widgets load exist: bump all three versions together. `test_libraries.cpp` checks the mapping libraries in `presets/` (fields and ranges, controller NRPN layout, factory library in step with the newest per-plugin files): run `make test` after a mapping commit.
-- `test::runsWithoutCrash()` (in `module_fixture.hpp`) runs code in a forked child, so a test can show a crash without ending the run.
+- How the harness, the sanitizer targets and the module tests work is in `tests/CLAUDE.md`.
+- `make -C tests RACK_DIR=... tsan` and `asan` report nothing today. Keep it that way.
+- The test files `#include` each module `.cpp`, which can be compiled into the runner only once, so tests for both modules go in headers those two files include.
+- `test_assets.cpp` checks that `plugin.json`, the README badge and `CHANGELOG.md` agree: bump all three versions together. `test_libraries.cpp` checks `presets/`: run `make test` after a mapping commit.
 - `KNOWN_BUG(name, reason)` marks a test for a reported, unfixed bug. Its failure is reported, not counted. If it starts passing the run fails: change it to `TEST`. Don't fix a known bug without the maintainer's agreement.
-- From `tests/`, include the plugin header as `"../src/plugin.hpp"`, because Rack's own `plugin.hpp` comes first on the include path. `OscReceiver.hpp` needs `OscSender.hpp` included before it.
 - Tested only on macOS arm64. The Makefile has Linux and Windows branches that have not been run.
 - CI (`.github/workflows/build-plugin.yml`) builds win-x64, lin-x64, mac-x64 and mac-arm64 on every push and PR. A clean local macOS build does not prove that the Windows and Linux builds pass.
 
