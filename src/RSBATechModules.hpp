@@ -18,6 +18,20 @@ static const int MAX_FEEDBACK_PER_STEP = 32;
  *  gets NRPN i + i / 36, and parameters from 216 on get none (decision E1). */
 static const int AUTOMAP_PAGE_CONTROLS = 36;
 static const int AUTOMAP_MAX_PARAMS = 6 * AUTOMAP_PAGE_CONTROLS;
+/** Page labels are cut to this many characters */
+static const size_t MAX_PAGE_LABEL_CHARS = 20;
+
+/** The first maxChars characters of a UTF-8 string, never splitting a character (U4) */
+inline std::string utf8Prefix(const std::string& s, size_t maxChars) {
+	size_t chars = 0;
+	for (size_t i = 0; i < s.size(); i++) {
+		if ((static_cast<unsigned char>(s[i]) & 0xC0) != 0x80) {
+			if (chars == maxChars) return s.substr(0, i);
+			chars++;
+		}
+	}
+	return s;
+}
 
 static const char LOAD_MIDIMAP_FILTERS[] = "VCV Rack module preset (.vcvm):vcvm, JSON (.json):json";
 static const char SAVE_JSON_FILTERS[] = "JSON (.json):json";

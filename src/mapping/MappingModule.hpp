@@ -67,7 +67,7 @@ struct MappingModule : Module {
     }
     math::Vec selectedModulePos() const { return math::Vec(selectedModuleX, selectedModuleY); }
 
-    int sendEndMessage = 0;
+    std::atomic<int> sendEndMessage{0}; // set on the UI thread by a module change, counted down by process()
     // Re-usable list of mapped modules
     std::vector< RackMappedModuleListItem > mappedModuleList;
     size_t INITIAL_MAPPED_MODULE_LIST_SIZE = 100;
@@ -184,8 +184,20 @@ struct MappingModule : Module {
 	bool onControllerValue(int nprn, int value);
 	/** Learns an NRPN for the learning slot. UI thread. */
 	void learnNprn(int nprn);
-	/** Unmaps slot id's parameter under the engine's lock, so process() leaves the slot alone (T8) */
-	void unmapSlot(int id);
+	/** A slot's parameter, as unmapSlot() found it */
+	struct SlotMapping {
+		int64_t moduleId;
+		int paramId;
+	};
+	/** Unmaps slot id's parameter under the engine's lock, so process() leaves the slot alone (T8, T11).
+	 *  Returns what it was mapped to, for remapSlot(). */
+	SlotMapping unmapSlot(int id);
+	/** Maps slot id to the parameter unmapSlot() returned, if it was mapped */
+	void remapSlot(int id, SlotMapping was);
+	/** Sets a slot's label, as one undo step. UI thread. */
+	void setSlotLabel(int id, const std::string& label);
+	/** Sets a page label, cut to MAX_PAGE_LABEL_CHARS characters, as one undo step. UI thread. */
+	void setPageLabel(int page, const std::string& label);
 
 	void onReset() override;
 
@@ -234,6 +246,8 @@ struct MappingModule : Module {
 	void disableLearn(int id);
 
 	void learnParam(int id, int64_t moduleId, int paramId, bool resetMidiSettings = true);
+	/** Maps unmapped slot id, once its settings are written: process() sees only a complete slot (T8, T11) */
+	void mapSlot(int id, int64_t moduleId, int paramId);
 
 	void learnParamAutomap(int id, int64_t moduleId, int paramId);
 

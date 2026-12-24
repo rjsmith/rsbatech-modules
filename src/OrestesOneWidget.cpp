@@ -119,7 +119,7 @@ struct OrestesOneChoice : MapModuleChoice<MAX_CHANNELS, OrestesOneModule> {
 				int id;
 				void onSelectKey(const event::SelectKey& e) override {
 					if (e.action == GLFW_PRESS && e.key == GLFW_KEY_ENTER) {
-						module->textLabel[id] = text;
+						module->setSlotLabel(id, text);
 
 						ui::MenuOverlay* overlay = getAncestorOfType<ui::MenuOverlay>();
 						overlay->requestDelete();
@@ -136,7 +136,7 @@ struct OrestesOneChoice : MapModuleChoice<MAX_CHANNELS, OrestesOneModule> {
 				OrestesOneModule* module;
 				int id;
 				void onAction(const event::Action& e) override {
-					module->textLabel[id] = "";
+					module->setSlotLabel(id, "");
 				}
 			};
 
@@ -1123,7 +1123,7 @@ struct OrestesOneWidget : ThemedModuleWidget<OrestesOneModule>, ParamWidgetConte
 						int id;
 						void onSelectKey(const event::SelectKey& e) override {
 							if (e.action == GLFW_PRESS && e.key == GLFW_KEY_ENTER) {
-								module->pageLabels[id] = text.substr(0,20);
+								module->setPageLabel(id, text);
 								ui::TextField::setText(module->pageLabels[id]);
 							}
 
@@ -1137,7 +1137,7 @@ struct OrestesOneWidget : ThemedModuleWidget<OrestesOneModule>, ParamWidgetConte
 						OrestesOneModule* module;
 						int id;
 						void onAction(const event::Action& e) override {
-							module->pageLabels[id] = "";
+							module->setPageLabel(id, "");
 						}
 					};
 

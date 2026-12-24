@@ -28,6 +28,10 @@ static int memoryRegistered = (memory::registerMemoryTests<RSBATechModules::Pyla
 
 static int libraryRegistered = (library::registerLibraryTests<RSBATechModules::Pylades::PyladesModule>("Pylades", "Pylades"), 0);
 
+#include "label_cases.hpp"
+
+static int labelRegistered = (labels::registerLabelTests<RSBATechModules::Pylades::PyladesModule>("Pylades", "Pylades"), 0);
+
 #ifdef STRESS_TESTS
 #include "stress_module_cases.hpp"
 

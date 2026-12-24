@@ -60,6 +60,19 @@ struct Cases {
 			step++;
 		};
 		APP->engine->addModule(feeder);
+		// A library entry for the target, with labels, for expMemApply() on the UI thread
+		std::string pm;
+		for (int i = 0; i < 20; i++) {
+			if (i) pm += ",";
+			pm += "{\"p\": " + std::to_string(i) + ", \"n\": " + std::to_string(i) +
+			      ", \"nm\": 0, \"l\": \"Label " + std::to_string(i) + "\", \"o\": 0, \"s\": 0.0, \"m\": 0.0, \"x\": 1.0}";
+		}
+		std::string entry = "{\"ps\": \"PluginS\", \"ms\": \"Target\", \"am\": false, \"pn\": \"PluginS\", \"mn\": \"Target\", "
+		                    "\"pm\": [" + pm + "], \"pl\": [\"\", \"\", \"\", \"\", \"\", \"\"]}";
+		json_error_t error;
+		json_t* entryJ = json_loads(entry.c_str(), 0, &error);
+		m->midiMapJSONToMidiMap(entryJ);
+		json_decref(entryJ);
 
 		std::atomic<bool> running{true};
 		rack::Context* context = rack::contextGet();
@@ -79,9 +92,13 @@ struct Cases {
 			m->requestSelect(rack::math::Vec(k, k));
 			m->stepUi();
 			if (k % 50 == 49) m->moduleBind(target, false, true);
+			if (k % 25 == 12) m->expMemApply(target); // library apply: sets labels (T11)
+			m->setSlotLabel(k % 10, "Label " + std::to_string(k)); // T11
+			m->setPageLabel(k % 6, "Page " + std::to_string(k));
 		}
 		running = false;
 		engine.join();
+		APP->history->clear(); // its actions name these modules
 
 		APP->engine->removeModule(feeder);
 		APP->engine->removeModule(m);

@@ -28,9 +28,11 @@ void MappingModule::learnNprn(int nprn) {
 	int id = learningId;
 	if (id < 0 || learnedNprnLast == nprn)
 		return;
+	SlotMapping was = unmapSlot(id);
 	nprns[id].setNprn(nprn);
 	nprns[id].nprnMode = NPRNMODE::DIRECT;
 	nprns[id].set14bit(true);
+	remapSlot(id, was);
 	learnedNprn = true;
 	learnedNprnLast = nprn;
 	commitLearn();
@@ -38,11 +40,47 @@ void MappingModule::learnNprn(int nprn) {
 	refreshParamHandleText(id);
 }
 
-void MappingModule::unmapSlot(int id) {
-	if (paramHandles[id].moduleId >= 0) {
+MappingModule::SlotMapping MappingModule::unmapSlot(int id) {
+	SlotMapping was = {paramHandles[id].moduleId, paramHandles[id].paramId};
+	if (was.moduleId >= 0) {
 		// Takes the engine's exclusive lock: when it returns, process() sees the slot as unmapped
 		APP->engine->updateParamHandle(&paramHandles[id], -1, 0, true);
 	}
+	return was;
+}
+
+void MappingModule::remapSlot(int id, SlotMapping was) {
+	if (was.moduleId >= 0) {
+		APP->engine->updateParamHandle(&paramHandles[id], was.moduleId, was.paramId, true);
+	}
+}
+
+void MappingModule::setSlotLabel(int id, const std::string& label) {
+	if (id < 0 || id >= MAX_CHANNELS || textLabel[id] == label) return;
+	json_t* oldJ = toJson();
+	// sendFeedback() reads the label on the engine thread (T11)
+	SlotMapping was = unmapSlot(id);
+	textLabel[id] = label;
+	remapSlot(id, was);
+	history::ModuleChange* h = new history::ModuleChange;
+	h->name = "change slot label";
+	h->moduleId = this->id;
+	h->oldModuleJ = oldJ;
+	h->newModuleJ = toJson();
+	APP->history->push(h);
+}
+
+void MappingModule::setPageLabel(int page, const std::string& label) {
+	std::string cut = utf8Prefix(label, MAX_PAGE_LABEL_CHARS);
+	if (page < 0 || page >= MAX_PAGES || pageLabels[page] == cut) return;
+	json_t* oldJ = toJson();
+	pageLabels[page] = cut;
+	history::ModuleChange* h = new history::ModuleChange;
+	h->name = "change page label";
+	h->moduleId = this->id;
+	h->oldModuleJ = oldJ;
+	h->newModuleJ = toJson();
+	APP->history->push(h);
 }
 
 bool MappingModule::onControllerValue(int nprn, int value) {
@@ -504,6 +542,8 @@ void MappingModule::commitLearn() {
 	// Reset learned state
 	learnedNprn = false;
 	learnedParam = false;
+	// Write the slot's settings while process() can't use it (T8, T11)
+	SlotMapping was = unmapSlot(learningId);
 	// Copy modes from the previous slot
 	if (learningId > 0) {
 		nprns[learningId].nprnMode = nprns[learningId - 1].nprnMode;
@@ -516,6 +556,7 @@ void MappingModule::commitLearn() {
 		rackParam[learningId].clockSource = rackParam[learningId - 1].clockSource;
 	}
 	textLabel[learningId] = "";
+	remapSlot(learningId, was);
 
 	// Find next incomplete map
 	while (!learnSingleSlot && ++learningId < MAX_CHANNELS) {
@@ -565,6 +606,10 @@ void MappingModule::learnParam(int id, int64_t moduleId, int paramId, bool reset
 	// Reset the slot only while process() can't use it (T8)
 	unmapSlot(id);
 	rackParam[id].reset(resetMidiSettings);
+	mapSlot(id, moduleId, paramId);
+}
+
+void MappingModule::mapSlot(int id, int64_t moduleId, int paramId) {
 	APP->engine->updateParamHandle(&paramHandles[id], moduleId, paramId, true);
 	learnedParam = true;
 	commitLearn();
@@ -779,7 +824,9 @@ void MappingModule::expMemApply(Module* m, math::Vec pos) {
 		// this module doesn't have (L3, e.g. after a plugin update removed some)
 		if (i >= MAX_CHANNELS) break;
 		if (it.paramId < 0 || it.paramId >= (int)m->params.size()) continue;
-		learnParam(i, m->id, it.paramId);
+		// Write the slot's settings while it is unmapped, then map it (T8, T11)
+		unmapSlot(i);
+		rackParam[i].reset(true);
 		nprns[i].setNprn(validNprn(it.nprn));
 		nprns[i].nprnMode = it.nprnMode;
 		nprns[i].set14bit(true);
@@ -790,6 +837,7 @@ void MappingModule::expMemApply(Module* m, math::Vec pos) {
 		rackParam[i].setMax(it.max);
 		// Force next processMappings() call to process all mappings after module controls have been switched
 		lastValueOut[i] = -1;
+		mapSlot(i, m->id, it.paramId);
 
 		// If this parameter is mapped to a MIDI controller, increment the sendEndMessage counter so
 		// the process() code can figure out when it has sent all mapped parameters for the module to the E1
@@ -824,7 +872,9 @@ void MappingModule::expMemApplyRackMapping() {
 	int i = 0;
 	sendEndMessage = 1;
 	for (const MemParam& it : rackMapping.paramMap) {
-		learnParam(i,it.moduleId, it.paramId);
+		// Write the slot's settings while it is unmapped, then map it (T8, T11)
+		unmapSlot(i);
+		rackParam[i].reset(true);
 		nprns[i].setNprn(it.nprn);
 		nprns[i].nprnMode = it.nprnMode;
 		nprns[i].set14bit(true);
@@ -835,6 +885,7 @@ void MappingModule::expMemApplyRackMapping() {
 		rackParam[i].setMax(it.max);
 		// Force next processMappings() call to process all mappings after module controls have been switched
 		lastValueOut[i] = -1;
+		mapSlot(i, it.moduleId, it.paramId);
 
 		// If this parameter is mapped to a MIDI controller, increment the sendEndMessage counter so
 		// the process() code can figure out when it has sent all mapped parameters for the module to the E1

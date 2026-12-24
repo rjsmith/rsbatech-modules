@@ -120,7 +120,7 @@ struct PyladesChoice : MapModuleChoice<MAX_CHANNELS, PyladesModule> {
 				int id;
 				void onSelectKey(const event::SelectKey& e) override {
 					if (e.action == GLFW_PRESS && e.key == GLFW_KEY_ENTER) {
-						module->textLabel[id] = text;
+						module->setSlotLabel(id, text);
 
 						ui::MenuOverlay* overlay = getAncestorOfType<ui::MenuOverlay>();
 						overlay->requestDelete();
@@ -137,7 +137,7 @@ struct PyladesChoice : MapModuleChoice<MAX_CHANNELS, PyladesModule> {
 				PyladesModule* module;
 				int id;
 				void onAction(const event::Action& e) override {
-					module->textLabel[id] = "";
+					module->setSlotLabel(id, "");
 				}
 			};
 
@@ -1190,7 +1190,7 @@ struct PyladesWidget : ThemedModuleWidget<PyladesModule>, ParamWidgetContextExte
 						int id;
 						void onSelectKey(const event::SelectKey& e) override {
 							if (e.action == GLFW_PRESS && e.key == GLFW_KEY_ENTER) {
-								module->pageLabels[id] = text.substr(0,20);
+								module->setPageLabel(id, text);
 								ui::TextField::setText(module->pageLabels[id]);
 							}
 
@@ -1204,7 +1204,7 @@ struct PyladesWidget : ThemedModuleWidget<PyladesModule>, ParamWidgetContextExte
 						PyladesModule* module;
 						int id;
 						void onAction(const event::Action& e) override {
-							module->pageLabels[id] = "";
+							module->setPageLabel(id, "");
 						}
 					};
 
