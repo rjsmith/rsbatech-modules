@@ -74,10 +74,8 @@ jobs:
     # Changed from using macos-latest because of this: https://community.vcvrack.com/t/plugin-build-suddenly-failing-but-only-on-mac-intel/24876
     # macos-14 is no longer offered (its jobs were cancelled at start), so this is the oldest supported runner.
     runs-on: macos-15
-    strategy:
-      fail-fast: false
-      matrix:
-        platform: [x64, arm64]
+    # One job builds both architectures, one after the other. With a job for each, the second often got no
+    # macOS runner ("capacity constraints") and was cancelled after 15 minutes.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -89,22 +87,37 @@ jobs:
           fail-on-cache-miss: true
       - name: Get Rack-SDK
         run: |
-          pushd $HOME
-          wget -O Rack-SDK.zip https://vcvrack.com/downloads/Rack-SDK-${{ env.rack-sdk-version }}-mac-${{ matrix.platform }}.zip
-          unzip Rack-SDK.zip
+          for platform in x64 arm64; do
+            mkdir -p $HOME/sdk-$platform
+            pushd $HOME/sdk-$platform
+            wget -O Rack-SDK.zip https://vcvrack.com/downloads/Rack-SDK-${{ env.rack-sdk-version }}-mac-$platform.zip
+            unzip -q Rack-SDK.zip
+            popd
+          done
       - name: Build plugin
         run: |
           CROSS_COMPILE_TARGET_x64=x86_64-apple-darwin
           CROSS_COMPILE_TARGET_arm64=arm64-apple-darwin
-          export RACK_DIR=$HOME/Rack-SDK
-          export CROSS_COMPILE=$CROSS_COMPILE_TARGET_${{ matrix.platform }}
-          make dep
-          make dist
-      - name: Upload artifact
+          for platform in x64 arm64; do
+            target=CROSS_COMPILE_TARGET_$platform
+            export RACK_DIR=$HOME/sdk-$platform/Rack-SDK
+            export CROSS_COMPILE=${!target}
+            make clean
+            make dep
+            make dist
+            mkdir -p out/$platform
+            mv dist/*.vcvplugin out/$platform/
+          done
+      - name: Upload artifact (x64)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: dist/*.vcvplugin
-          name: mac-${{ matrix.platform }}
+          path: out/x64/*.vcvplugin
+          name: mac-x64
+      - name: Upload artifact (arm64)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: out/arm64/*.vcvplugin
+          name: mac-arm64
 
   check-builds:
     name: Check plugin builds
