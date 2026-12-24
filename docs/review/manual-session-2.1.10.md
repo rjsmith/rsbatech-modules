@@ -181,7 +181,6 @@ mapping, and an unmapped parameter has none.
 ## After 2.1.10
 
 - Feedback text for a parameter moved past its slot's scaled range (test 11).
-- Undo for learning, unmapping, applying a library mapping and saving a module's mapping (test 10).
 - Send a renamed page label to the E1 and TouchOSC at once (and again on its undo); today it reaches them
   only when the module's mapping is loaded again (test 14). Link calls other than the module change and
   module list are made from the engine thread, so the UI would request it with a command bit.

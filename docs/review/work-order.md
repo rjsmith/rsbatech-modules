@@ -222,8 +222,8 @@ section as a test, so the P8 dropout can't come back.
   submenus 0-9, A-C, D-F, G-I, J-L, M-O, P-R, S-U, V-Z and Other once there are more than 20 plugins.
 - M5: the slot menu items find their module by id each time and do nothing once it is gone.
 - U2: the host field scrolls to keep the cursor in view.
-- U3: theme 2 shows the light panel. Q5 dead code removed; `res/components/Port.svg` is now unused but left
-  in place (`res/` artwork licence).
+- U3: theme 2 shows the light panel. Q5 dead code removed, including `OrestesPort`, which loaded a
+  `res/components/Port.svg` that never existed.
 - Needs a person (stage 10 session): both panels, every menu, label undo, the host field, the library
   submenus, and the parameter menu of a parameter mapped by Orestes-One and of one mapped by Pylades.
 - CI: run 51561864045 (74bf5da) built win-x64, lin-x64 and mac-x64; mac-arm64 got no runner (see stage 8).
