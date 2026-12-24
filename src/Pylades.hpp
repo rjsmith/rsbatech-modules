@@ -62,10 +62,6 @@ struct PyladesModule : MappingModule {
 	/** [Stored to JSON] */
 	bool sending = false;
 	bool oscReceived = false;
-    /** NPRN Parsing */
-    bool isPendingNPRN = true; // TRUE if processing a NPRN sequence, start CC 99, end CC 100
-    int lastNPRNcc; // Tracks last received NPRN message
-    std::array<uint8_t, 4> nprnMsg{}; // Stores raw received nprn CC values (ignoring the NULL CC commands)
 	dsp::ClockDivider lightDivider;
 
 	PyladesModule() : MappingModule(oscLink) {
