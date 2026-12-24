@@ -2,9 +2,15 @@
 // Slot and page label edits, for both modules: undo, the character-based cut, and that a mapped slot stays
 // mapped. Included by test_orestes_persistence.cpp and test_pylades_persistence.cpp after the module source.
 //
+// Also the slot menu items (src/RSBATechModulesWidget.hpp), which find their module again by id (M5,
+// docs/review/phase5-memory.md).
+//
 // Code review findings U4 (docs/review/phase6-ui-build.md) and T11 (docs/review/phase1-threading.md).
 #include "test.hpp"
 #include "module_fixture.hpp"
+#include "../src/components/MenuLabelEx.hpp"
+#include "../src/components/SubMenuSlider.hpp"
+#include "../src/RSBATechModulesWidget.hpp"
 
 #include <algorithm>
 
@@ -90,6 +96,30 @@ struct Cases {
 		APP->history->redo();
 		CHECK_EQ(x.m->pageLabels[1].size(), (size_t)40);
 	}
+
+	static void menuItemOutlivesModule(const char* slug) {
+		InEngine<M> x(slug);
+		M* other = x.f.template create<M>();
+		other->id = 9202;
+		APP->engine->addModule(other);
+		RSBATechModules::MinSlider::MinQuantity q;
+		q.p = RSBATechModules::SlotParam(other, 0);
+		RSBATechModules::ScalingOutputLabel label;
+		label.p = RSBATechModules::SlotParam(other, 0);
+		q.setValue(0.25f);
+		CHECK_EQ(other->rackParam[0].getMin(), 0.25f);
+		CHECK_EQ(q.getValue(), 0.25f);
+		label.step();
+		CHECK(!label.rightText.empty());
+
+		APP->engine->removeModule(other);
+		delete other;
+		label.rightText = "";
+		q.setValue(0.5f); // no module: nothing happens
+		CHECK_EQ(q.getValue(), 0.f);
+		label.step();
+		CHECK_EQ(label.rightText, std::string(""));
+	}
 };
 
 inline const char* name(const std::string& moduleName, const std::string& what) {
@@ -107,6 +137,8 @@ void registerLabelTests(const std::string& n, const char* slug) {
 	reg("a page label is cut to 20 characters, as one undo step", &Cases<M>::pageLabelUndoAndCut);
 	// T11 (phase 1): the label is changed while the slot is unmapped, and the slot is mapped again after.
 	reg("a slot label edit keeps the slot's mapping", &Cases<M>::slotLabelKeepsMapping);
+	// M5 (phase 5): a menu item read its slot through a pointer into the module, after the module was deleted.
+	reg("a slot menu item does nothing once its module is gone", &Cases<M>::menuItemOutlivesModule);
 }
 
 } // namespace labels

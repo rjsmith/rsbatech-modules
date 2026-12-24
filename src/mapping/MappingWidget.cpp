@@ -162,13 +162,13 @@ struct MappingChoice : MapModuleChoice<MAX_CHANNELS, MappingModule> {
 			}
 		}; // struct LabelMenuItem
 
-		menu->addChild(new SlewSlider(&module->rackParam[id]));
+		menu->addChild(new SlewSlider(module, id));
 		menu->addChild(construct<MenuLabel>(&MenuLabel::text, "Scaling"));
 		std::string l = string::f("Input %s", module->nprns[id].getNprn() >= 0 ? module->wording().slotInput : "");
-		menu->addChild(construct<ScalingInputLabel>(&MenuLabel::text, l, &ScalingInputLabel::p, &module->rackParam[id]));
-		menu->addChild(construct<ScalingOutputLabel>(&MenuLabel::text, "Parameter range", &ScalingOutputLabel::p, &module->rackParam[id]));
-		menu->addChild(new MinSlider(&module->rackParam[id]));
-		menu->addChild(new MaxSlider(&module->rackParam[id]));
+		menu->addChild(construct<ScalingInputLabel>(&MenuLabel::text, l, &ScalingInputLabel::p, SlotParam(module, id)));
+		menu->addChild(construct<ScalingOutputLabel>(&MenuLabel::text, "Parameter range", &ScalingOutputLabel::p, SlotParam(module, id)));
+		menu->addChild(new MinSlider(module, id));
+		menu->addChild(new MaxSlider(module, id));
 		menu->addChild(construct<PresetMenuItem>(&MenuItem::text, "Presets", &PresetMenuItem::module, module, &PresetMenuItem::id, id));
 		menu->addChild(new MenuSeparator());
 		menu->addChild(construct<LabelMenuItem>(&MenuItem::text, "Custom label", &LabelMenuItem::module, module, &LabelMenuItem::id, id));
@@ -741,13 +741,13 @@ void MappingWidget::extendParamWidgetContextMenu(ParamWidget* pw, Menu* menu) {
 			std::string midiCatId = "";
 			std::list<Widget*> w;
 			w.push_back(construct<MapMenuItem>(&MenuItem::text, string::f("Re-map %s", midiCatId.c_str()), &MapMenuItem::module, module, &MapMenuItem::pq, pq, &MapMenuItem::currentId, id));
-			w.push_back(new SlewSlider(&module->rackParam[id]));
+			w.push_back(new SlewSlider(module, id));
 			w.push_back(construct<MenuLabel>(&MenuLabel::text, "Scaling"));
 			std::string l = string::f("Input %s", module->nprns[id].getNprn() >= 0 ? module->wording().paramInput : "");
-			w.push_back(construct<ScalingInputLabel>(&MenuLabel::text, l, &ScalingInputLabel::p, &module->rackParam[id]));
-			w.push_back(construct<ScalingOutputLabel>(&MenuLabel::text, "Parameter range", &ScalingOutputLabel::p, &module->rackParam[id]));
-			w.push_back(new MinSlider(&module->rackParam[id]));
-			w.push_back(new MaxSlider(&module->rackParam[id]));
+			w.push_back(construct<ScalingInputLabel>(&MenuLabel::text, l, &ScalingInputLabel::p, SlotParam(module, id)));
+			w.push_back(construct<ScalingOutputLabel>(&MenuLabel::text, "Parameter range", &ScalingOutputLabel::p, SlotParam(module, id)));
+			w.push_back(new MinSlider(module, id));
+			w.push_back(new MaxSlider(module, id));
 			w.push_back(construct<CenterModuleItem>(&MenuItem::text, "Go to mapping module", &CenterModuleItem::mw, this));
 			w.push_back(construct<EndItem>(&EndItem::owner, owner));
 
