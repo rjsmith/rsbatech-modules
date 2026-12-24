@@ -1,7 +1,7 @@
 #pragma once
-// Threading stress tests for the modules, shared by both. Built only by `make tsan` (STRESS_TESTS), under
-// ThreadSanitizer, because each module .cpp can be compiled into the runner only once: test_orestes_persistence.cpp
-// and test_pylades_persistence.cpp include this after the module source.
+// Threading stress tests for the modules, run for each real module because they cover its transport too.
+// Built only by `make tsan` (STRESS_TESTS), under ThreadSanitizer: test_orestes_module.cpp and
+// test_pylades_module.cpp include this after the module header.
 //
 // They copy how Rack runs a module: the engine thread calls process() from Engine::stepBlock(), under the
 // engine's shared lock, and the controller's values arrive there; the UI thread learns and clears slots, saves
@@ -98,7 +98,7 @@ struct Cases {
 		}
 		running = false;
 		engine.join();
-		APP->history->clear(); // its actions name these modules
+		test::clearHistory(); // its actions name these modules
 
 		APP->engine->removeModule(feeder);
 		APP->engine->removeModule(m);

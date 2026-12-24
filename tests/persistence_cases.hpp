@@ -1,7 +1,6 @@
 #pragma once
-// Save/load tests shared by OrestesOneModule and PyladesModule, whose persistence code is the
-// same apart from whitespace. Each module's test file includes its module's .cpp (unchanged)
-// and calls registerPersistenceTests<ModuleType>("Name", "ModelSlug").
+// Save/load tests of the persistence both modules share (MappingModule). test_mapping_module.cpp
+// runs them once, on FakeModule: registerPersistenceTests<ModuleType>("Name", "ModelSlug").
 //
 // Code review phase 2: docs/review/phase2-persistence.md (findings P1-P9).
 #include "test.hpp"
@@ -42,16 +41,13 @@ inline json_t* parse(const std::string& text) {
 	return j;
 }
 
-// A patch's module "data", as dataToJson() writes it. The OSC fields are Pylades' (sockets off);
-// Orestes-One ignores them.
-const char* const OSC_FIELDS = R"("receiving": false, "sending": false, "ip": "localhost", "txPort": "8880", "rxPort": "8881")";
-
+// A patch's module "data", as dataToJson() writes it, without a transport's own fields.
 inline std::string patchText(const std::string& libraryPath, const std::string& rackMappingParams, const std::string& extra = "") {
-	return std::string("{") + OSC_FIELDS + R"(,
+	return std::string(R"({
 	           "maps": [{"nprn": 5, "nprnMode": 2, "moduleId": 4242, "paramId": 3, "label": "Cutoff",
 	                     "midiOptions": 1, "slew": 0.5, "min": 0.1, "max": 0.9, "clockMode": 0, "clockSource": 0}],
 	           "pageLabels": ["Filter", "Env", "", "", "", "Out"],
-	           "rackMapping": {"paramMap": [)" + rackMappingParams + R"(], "pageLabels": ["Rack", "", "", "", "", ""]},
+	           "rackMapping": {"paramMap": [)") + rackMappingParams + R"(], "pageLabels": ["Rack", "", "", "", "", ""]},
 	           "midiMapLibraryFilename": ")" + libraryPath + R"(", "autosaveMidiMapLibrary": true)" + extra + "}";
 }
 
@@ -198,9 +194,7 @@ struct Cases {
 		Case cases[] = {
 			{"rack mapping entry without \"label\"", patchText(lib, rackParamText(7, ""))},
 			{"page label that is not a string", patchText(lib, "").replace(patchText(lib, "").find("\"Env\""), 5, "null")},
-			{"midiMapLibraryFilename that is not a string",
-			 std::string("{") + OSC_FIELDS + R"(, "midiMapLibraryFilename": 5})"},
-			{"no \"ip\", \"txPort\" or \"rxPort\" (Pylades)", R"({"receiving": false, "sending": false})"},
+			{"midiMapLibraryFilename that is not a string", R"({"midiMapLibraryFilename": 5})"},
 		};
 		for (const Case& c : cases) {
 			std::string how = test::runsWithoutCrash([&] {
@@ -400,8 +394,8 @@ void registerPersistenceTests(const std::string& n, const char* slug) {
 	reg("a library entry with a missing field does not crash", nullptr,
 	    &Cases<M>::missingFieldsInLibraryEntry);
 	// Regression test. The bug it caught (P1): dataFromJson() assigns json_string_value() to std::string without a
-	// check: rack mapping "label", page labels, midiMapLibraryFilename, and in Pylades "ip", "txPort" and
-	// "rxPort".
+	// check: rack mapping "label", page labels and midiMapLibraryFilename (Pylades' "ip", "txPort" and "rxPort"
+	// are tested in test_pylades_module.cpp).
 	reg("a patch with a missing or wrong-typed field does not crash", nullptr,
 	    &Cases<M>::missingOrWrongFieldsInPatch);
 	// Regression test. The bug it caught (P7): dataFromJson() and expMemApply() pass the stored NRPN to setNprn()

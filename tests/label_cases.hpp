@@ -1,6 +1,6 @@
 #pragma once
-// Slot and page label edits, for both modules: undo, the character-based cut, and that a mapped slot stays
-// mapped. Included by test_orestes_persistence.cpp and test_pylades_persistence.cpp after the module source.
+// Slot and page label edits (shared MappingModule code): undo, the character-based cut, and that a mapped
+// slot stays mapped. test_mapping_module.cpp runs these once, on FakeModule.
 //
 // Also the slot menu items (src/RSBATechModulesWidget.hpp), which find their module again by id (M5,
 // docs/review/phase5-memory.md).
@@ -47,11 +47,11 @@ struct InEngine {
 		m->id = 9201;
 		APP->engine->addModule(m);
 		m->learnParam(0, target->id, 3);
-		APP->history->clear();
+		test::clearHistory();
 	}
 
 	~InEngine() {
-		APP->history->clear(); // its actions name these modules
+		test::clearHistory(); // its actions name these modules
 		APP->engine->removeModule(m);
 		APP->engine->removeModule(target);
 		delete m; // before the target: it holds a ParamHandle on it

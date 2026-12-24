@@ -1,19 +1,20 @@
-#pragma once
-// Controller protocol tests for Orestes-One (Electra One over MIDI). Included by
-// test_orestes_persistence.cpp after src/OrestesOne.hpp, whose types it uses.
+// Controller protocol tests for Orestes-One (Electra One over MIDI).
 //
-// Inbound: midi::Message values are passed to midiProcessMessage(), as process() does.
-// Outbound: a stand-in midi::OutputDevice records what E1Link sends.
+// Inbound: midi::Message values are passed to an E1Decoder, as the module's process() does; its target is a
+// FakeModule. Outbound: a stand-in midi::OutputDevice records what E1Link sends.
 //
 // Code review phase 3: docs/review/phase3-protocol.md (findings R1-R4).
 #include "test.hpp"
 #include "module_fixture.hpp"
+#include "fake_module.hpp"
+#include "../src/orestes/E1Link.hpp"
+#include "../src/orestes/E1Decoder.hpp"
 
 #include <initializer_list>
 
 namespace orestes_protocol {
 
-using RSBATechModules::OrestesOne::OrestesOneModule;
+using RSBATechModules::OrestesOne::E1Decoder;
 using RSBATechModules::OrestesOne::E1Link;
 using RSBATechModules::MAX_NPRN_ID;
 using RSBATechModules::MAX_PAGES;
@@ -98,25 +99,26 @@ inline bool wellFormedLuaCall(const std::string& s) {
 }
 
 struct Fixture {
-	test::ModuleFixture f{"OrestesOne"};
-	std::unique_ptr<OrestesOneModule> m{f.create<OrestesOneModule>()};
+	test::ModuleFixture f{"Fake"};
+	std::unique_ptr<test::FakeModule> m{f.create<test::FakeModule>()};
+	E1Decoder decoder{*m};
 };
 
 // --- Inbound ---
 
 TEST("Orestes-One protocol: packed NRPN SysEx sets the received value") {
 	Fixture x;
-	CHECK(x.m->decoder.process(sysex({0x00, 0x01, 0x05, 0x40, 0x00})));
+	CHECK(x.decoder.process(sysex({0x00, 0x01, 0x05, 0x40, 0x00})));
 	CHECK_EQ(x.m->valuesNprn[133], 8192);
 	// The same value again is not a change
-	CHECK(!x.m->decoder.process(sysex({0x00, 0x01, 0x05, 0x40, 0x00})));
+	CHECK(!x.decoder.process(sysex({0x00, 0x01, 0x05, 0x40, 0x00})));
 }
 
 TEST("Orestes-One protocol: NRPN as a CC 99/98/6/38/101/100 sequence sets the received value") {
 	Fixture x;
 	bool changed = false;
 	for (auto msg : {cc(99, 1), cc(98, 5), cc(6, 64), cc(38, 1), cc(101, 127), cc(100, 127)})
-		changed = x.m->decoder.process(msg);
+		changed = x.decoder.process(msg);
 	CHECK(changed);
 	CHECK_EQ(x.m->valuesNprn[133], 8193);
 }
@@ -126,16 +128,16 @@ TEST("Orestes-One protocol: NRPN as a CC 99/98/6/38/101/100 sequence sets the re
 TEST("Orestes-One protocol: an incomplete CC NRPN sequence is dropped") {
 	Fixture x;
 	for (auto msg : {cc(99, 1), cc(98, 5), cc(6, 64), cc(38, 1), cc(100, 127)})
-		x.m->decoder.process(msg);
+		x.decoder.process(msg);
 	CHECK_EQ(x.m->valuesNprn[133], 8193);
 	bool changed = false;
 	for (auto msg : {cc(99, 1), cc(98, 6), cc(6, 2), cc(100, 127)}) // no CC 38
-		changed = x.m->decoder.process(msg) || changed;
+		changed = x.decoder.process(msg) || changed;
 	CHECK(!changed);
 	CHECK_EQ(x.m->valuesNprn[134], -1);
 	// The next complete sequence is still received
 	for (auto msg : {cc(99, 1), cc(98, 6), cc(6, 2), cc(38, 3), cc(100, 127)})
-		changed = x.m->decoder.process(msg);
+		changed = x.decoder.process(msg);
 	CHECK(changed);
 	CHECK_EQ(x.m->valuesNprn[134], 259);
 }
@@ -144,18 +146,18 @@ TEST("Orestes-One protocol: an incomplete CC NRPN sequence is dropped") {
 // went to the SysEx parser.
 TEST("Orestes-One protocol: only SysEx goes to the SysEx parser") {
 	Fixture x;
-	CHECK(!x.m->decoder.process(bytes({0xF2, 0x00, 0x7F, 0x7F, 0x00, 0x01, 0x05, 0x40, 0x00, 0xF7})));
+	CHECK(!x.decoder.process(bytes({0xF2, 0x00, 0x7F, 0x7F, 0x00, 0x01, 0x05, 0x40, 0x00, 0xF7})));
 	CHECK_EQ(x.m->valuesNprn[133], -1);
-	CHECK(!x.m->decoder.process(bytes({0xF8})));
+	CHECK(!x.decoder.process(bytes({0xF8})));
 }
 
 TEST("Orestes-One protocol: NRPN above 299 is ignored") {
 	Fixture x;
-	CHECK(!x.m->decoder.process(sysex({0x00, 0x02, 0x2C, 0x7F, 0x7F}))); // 300
-	CHECK(!x.m->decoder.process(sysex({0x00, 0x7F, 0x7F, 0x7F, 0x7F}))); // 16383
+	CHECK(!x.decoder.process(sysex({0x00, 0x02, 0x2C, 0x7F, 0x7F}))); // 300
+	CHECK(!x.decoder.process(sysex({0x00, 0x7F, 0x7F, 0x7F, 0x7F}))); // 16383
 	bool changed = false;
 	for (auto msg : {cc(99, 2), cc(98, 44), cc(6, 1), cc(38, 1), cc(100, 127)})
-		changed = x.m->decoder.process(msg);
+		changed = x.decoder.process(msg);
 	CHECK(!changed);
 	for (int i = 0; i <= MAX_NPRN_ID; i++) CHECK_EQ(x.m->valuesNprn[i], -1);
 }
@@ -163,28 +165,28 @@ TEST("Orestes-One protocol: NRPN above 299 is ignored") {
 TEST("Orestes-One protocol: SysEx with another manufacturer id is ignored") {
 	Fixture x;
 	rack::midi::Message m = bytes({0xF0, 0x00, 0x21, 0x45, 0x00, 0x01, 0x05, 0x40, 0x00, 0xF7});
-	CHECK(!x.m->decoder.process(m));
+	CHECK(!x.decoder.process(m));
 	CHECK_EQ(x.m->valuesNprn[133], -1);
 }
 
 TEST("Orestes-One protocol: E1 commands set the matching request") {
 	Fixture x;
-	CHECK(x.m->decoder.process(sysex({0x01, 0x01})));
+	CHECK(x.decoder.process(sysex({0x01, 0x01})));
 	CHECK(x.m->hasCommand(RSBATechModules::MappingModule::CMD_NEXT));
-	CHECK(x.m->decoder.process(sysex({0x01, 0x02})));
+	CHECK(x.decoder.process(sysex({0x01, 0x02})));
 	CHECK(x.m->hasCommand(RSBATechModules::MappingModule::CMD_PREV));
-	CHECK(x.m->decoder.process(sysex({0x01, 0x04})));
+	CHECK(x.decoder.process(sysex({0x01, 0x04})));
 	CHECK(x.m->hasCommand(RSBATechModules::MappingModule::CMD_LIST_MODULES));
-	CHECK(x.m->decoder.process(sysex({0x01, 0x05, 0x02, 0x2B})));
+	CHECK(x.decoder.process(sysex({0x01, 0x05, 0x02, 0x2B})));
 	CHECK(x.m->cmdResetParameter);
 	CHECK_EQ(x.m->cmdResetParameterNPRN, 299);
-	CHECK(x.m->decoder.process(sysex({0x01, 0x07})));
+	CHECK(x.decoder.process(sysex({0x01, 0x07})));
 	CHECK(x.m->hasCommand(RSBATechModules::MappingModule::CMD_APPLY));
-	CHECK(x.m->decoder.process(sysex({0x01, 0x08})));
+	CHECK(x.decoder.process(sysex({0x01, 0x08})));
 	CHECK(x.m->hasCommand(RSBATechModules::MappingModule::CMD_APPLY_RACK_MAPPING));
-	CHECK(x.m->decoder.process(sysex({0x01, 0x09})));
+	CHECK(x.decoder.process(sysex({0x01, 0x09})));
 	CHECK(x.m->hasCommand(RSBATechModules::MappingModule::CMD_VERSION_POLL));
-	CHECK(!x.m->decoder.process(sysex({0x01, 0x0A})));
+	CHECK(!x.decoder.process(sysex({0x01, 0x0A})));
 }
 
 TEST("Orestes-One protocol: module select carries the module position as y then x strings") {
@@ -192,7 +194,7 @@ TEST("Orestes-One protocol: module select carries the module position as y then 
 	rack::midi::Message m = sysex({0x01, 0x03});
 	addString(m, "38380");
 	addString(m, "1515");
-	CHECK(x.m->decoder.process(m));
+	CHECK(x.decoder.process(m));
 	CHECK(x.m->hasCommand(RSBATechModules::MappingModule::CMD_SELECT));
 	CHECK_EQ(x.m->selectedModulePos().x, 1515.f);
 	CHECK_EQ(x.m->selectedModulePos().y, 38380.f);
@@ -202,8 +204,8 @@ TEST("Orestes-One protocol: module select carries the module position as y then 
 // bytes 7 and 8 with at(); a shorter message throws std::out_of_range on the engine thread, which ends Rack.
 TEST("Orestes-One protocol: a short packed NRPN or reset SysEx does not crash") {
 	Fixture x;
-	CHECK_EQ(test::runsWithoutCrash([&] { x.m->decoder.process(sysex({0x00, 0x01, 0x05})); }), "");
-	CHECK_EQ(test::runsWithoutCrash([&] { x.m->decoder.process(sysex({0x01, 0x05})); }), "");
+	CHECK_EQ(test::runsWithoutCrash([&] { x.decoder.process(sysex({0x00, 0x01, 0x05})); }), "");
+	CHECK_EQ(test::runsWithoutCrash([&] { x.decoder.process(sysex({0x01, 0x05})); }), "");
 }
 
 // Regression test. The bug it caught: R2: floatFromSysEx() trusts the length byte, reading past the end of a
@@ -214,13 +216,13 @@ TEST("Orestes-One protocol: a module select with a bad position does not crash")
 		rack::midi::Message m = sysex({0x01, 0x03});
 		addString(m, "");
 		addString(m, "");
-		x.m->decoder.process(m);
+		x.decoder.process(m);
 	}), "");
 	CHECK_EQ(test::runsWithoutCrash([&] {
 		rack::midi::Message m = sysex({0x01, 0x03});
 		addString(m, "ab");
 		addString(m, "10");
-		x.m->decoder.process(m);
+		x.decoder.process(m);
 	}), "");
 }
 
@@ -343,3 +345,56 @@ TEST("Orestes-One protocol: a control update frees its JSON") {
 }
 
 } // namespace orestes_protocol
+
+// --- The Electra One preset's layout ---
+//
+// Checks that automap's NRPNs fit the Electra One preset (until stage 8, e1_preset_cases.hpp).
+// The preset (electra-one/preset.json) has 36 controls on each of pages 1-6. Control id N
+// shows NRPN N - 2, and ids 1, 38, 75, 112, 149 and 186 are the pages' label groups, so the
+// NRPNs it can show are 0-220 less 36, 73, 110, 147 and 184.
+//
+// Code review phase 7: docs/review/phase7-electra-one.md (finding E1).
+
+namespace e1_preset {
+
+inline bool e1PresetShows(int nprn) {
+	return nprn >= 0 && nprn <= 220 && (nprn + 2) % 37 != 1;
+}
+
+// A module with 40 parameters, one more than fits on the preset's first page.
+struct WideModule : rack::engine::Module {
+	WideModule() {
+		config(40, 0, 0, 0);
+		for (int i = 0; i < 40; i++) configParam(i, 0.f, 1.f, 0.f, "P" + std::to_string(i));
+	}
+};
+
+// Regression test. The bug it caught: E1 (phase 7): automap set NRPN = parameter index, so a module's 37th
+// parameter got NRPN 36, which the E1 preset has no control for (and 223-299 landed on its module-grid and
+// settings controls).
+TEST("Orestes-One E1 preset: automap only gives NRPNs the preset has a control for") {
+	test::ModuleFixture f("Fake");
+	rack::plugin::Plugin plugin;
+	rack::plugin::Model model;
+	plugin.slug = plugin.name = "PluginW";
+	model.slug = model.name = "Wide";
+	model.plugin = &plugin;
+	WideModule* target = new WideModule;
+	target->model = &model;
+	target->id = 9003; // fixed id: Rack's random ids need random::init()
+	APP->engine->addModule(target);
+	{
+		std::unique_ptr<test::FakeModule> m(f.create<test::FakeModule>()); // automap is shared
+		m->moduleBind(target, false, true);
+		for (int i = 0; i < 40; i++) {
+			int nprn = m->nprns[i].getNprn();
+			if (!e1PresetShows(nprn))
+				test::fail(__FILE__, __LINE__, "parameter " + std::to_string(i) + " got NRPN " + std::to_string(nprn) +
+				                                   ", which has no control on the E1 preset");
+		}
+	} // the module goes first: it holds ParamHandles on the target
+	APP->engine->removeModule(target);
+	delete target;
+}
+
+} // namespace e1_preset

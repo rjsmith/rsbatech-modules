@@ -1,6 +1,6 @@
 #pragma once
-// Memory ownership tests shared by OrestesOneModule and PyladesModule. Each module's test file
-// includes this after its module's .cpp and calls registerMemoryTests<ModuleType>("Name", "ModelSlug").
+// Memory ownership tests of the code both modules share (MappingModule). test_mapping_module.cpp
+// runs them once, on FakeModule: registerMemoryTests<ModuleType>("Name", "ModelSlug").
 //
 // Heap leaks are measured with malloc_zone_statistics() (macOS): the bytes in use before and after
 // an operation, repeated or on a large library so a leak stands out from allocator noise. JSON

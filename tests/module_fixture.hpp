@@ -81,6 +81,14 @@ struct ModuleFixture {
 	}
 };
 
+// Empties Rack's undo history. Rack marks History::State::clear() internal; fine for a test harness.
+inline void clearHistory() {
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+	APP->history->clear();
+#pragma GCC diagnostic pop
+}
+
 // Returns "" if fn() returned normally in a child process, otherwise how the child ended.
 // With RSBATECH_TESTS_NO_FORK set (make leaks, whose tool stops forked children at exit),
 // fn() is not run and the result is "": `make leaks` checks for leaks only, and these crash

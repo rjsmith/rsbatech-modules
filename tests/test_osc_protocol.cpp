@@ -1,18 +1,24 @@
-#pragma once
-// Controller protocol tests for Pylades (TouchOSC over OSC). Included by
-// test_pylades_persistence.cpp after src/Pylades.hpp, whose types it uses.
+// Controller protocol tests for Pylades (TouchOSC over OSC).
 //
-// Inbound: OscMessage values are passed to processOscMessage(), as process() does with the
+// Inbound: OscMessage values are passed to an OscDecoder (its target a FakeModule), as process() does with the
 // messages OscReceiver queues. The receiver listens on every network interface, so these
 // messages can come from any host on the network, not only TouchOSC.
 //
 // Code review phase 3: docs/review/phase3-protocol.md (findings R5-R6).
 #include "test.hpp"
 #include "module_fixture.hpp"
+#include "fake_module.hpp"
+#include "../src/pylades/OscLink.hpp"
+#include "../src/pylades/OscDecoder.hpp"
+
+#include <chrono>
+#include <thread>
+#include <unistd.h>
 
 namespace pylades_protocol {
 
-using RSBATechModules::Pylades::PyladesModule;
+using RSBATechModules::Pylades::OscDecoder;
+using RSBATechModules::Pylades::OscLink;
 using TheModularMind::OscMessage;
 
 inline OscMessage msg(const std::string& address) {
@@ -29,39 +35,47 @@ inline OscMessage fader(int nprn, int value) {
 }
 
 struct Fixture {
-	test::ModuleFixture f{"Pylades"};
-	std::unique_ptr<PyladesModule> m{f.create<PyladesModule>()};
+	test::ModuleFixture f{"Fake"};
+	std::unique_ptr<test::FakeModule> m{f.create<test::FakeModule>()};
+	OscDecoder decoder{*m};
+};
+
+// An OscLink with its own sender, and the switch the module's send button sets.
+struct LinkFixture {
+	TheModularMind::OscSender sender;
+	bool sending = false;
+	OscLink link{sender, sending};
 };
 
 TEST("Pylades protocol: /fader sets the received value") {
 	Fixture x;
-	CHECK(x.m->decoder.process(fader(133, 8192)));
+	CHECK(x.decoder.process(fader(133, 8192)));
 	CHECK_EQ(x.m->valuesNprn[133], 8192);
-	CHECK(!x.m->decoder.process(fader(133, 8192)));
+	CHECK(!x.decoder.process(fader(133, 8192)));
 }
 
 TEST("Pylades protocol: TouchOSC commands set the matching request") {
 	Fixture x;
-	CHECK(x.m->decoder.process(msg("/pylades/next")));
+	CHECK(x.decoder.process(msg("/pylades/next")));
 	CHECK(x.m->hasCommand(RSBATechModules::MappingModule::CMD_NEXT));
-	CHECK(x.m->decoder.process(msg("/pylades/prev")));
+	CHECK(x.decoder.process(msg("/pylades/prev")));
 	CHECK(x.m->hasCommand(RSBATechModules::MappingModule::CMD_PREV));
-	CHECK(x.m->decoder.process(msg("/pylades/listmodules")));
+	CHECK(x.decoder.process(msg("/pylades/listmodules")));
 	CHECK(x.m->hasCommand(RSBATechModules::MappingModule::CMD_LIST_MODULES));
 	OscMessage reset = msg("/pylades/resetparam");
 	reset.addIntArg(299);
-	CHECK(x.m->decoder.process(reset));
+	CHECK(x.decoder.process(reset));
 	CHECK(x.m->cmdResetParameter);
 	CHECK_EQ(x.m->cmdResetParameterNPRN, 299);
-	CHECK(x.m->decoder.process(msg("/pylades/resend")));
+	CHECK(x.decoder.process(msg("/pylades/resend")));
 	CHECK(x.m->hasCommand(RSBATechModules::MappingModule::CMD_RESEND_FEEDBACK));
-	CHECK(x.m->decoder.process(msg("/pylades/apply/modulemapping")));
+	CHECK(x.decoder.process(msg("/pylades/apply/modulemapping")));
 	CHECK(x.m->hasCommand(RSBATechModules::MappingModule::CMD_APPLY));
-	CHECK(x.m->decoder.process(msg("/pylades/apply/rackmapping")));
+	CHECK(x.decoder.process(msg("/pylades/apply/rackmapping")));
 	CHECK(x.m->hasCommand(RSBATechModules::MappingModule::CMD_APPLY_RACK_MAPPING));
-	CHECK(x.m->decoder.process(msg("/pylades/version")));
+	CHECK(x.decoder.process(msg("/pylades/version")));
 	CHECK(x.m->hasCommand(RSBATechModules::MappingModule::CMD_VERSION_POLL));
-	CHECK(!x.m->decoder.process(msg("/pylades/unknown")));
+	CHECK(!x.decoder.process(msg("/pylades/unknown")));
 }
 
 TEST("Pylades protocol: /pylades/select carries the module position as y then x floats") {
@@ -69,7 +83,7 @@ TEST("Pylades protocol: /pylades/select carries the module position as y then x 
 	OscMessage m = msg("/pylades/select");
 	m.addFloatArg(38380.f);
 	m.addFloatArg(1515.f);
-	CHECK(x.m->decoder.process(m));
+	CHECK(x.decoder.process(m));
 	CHECK(x.m->hasCommand(RSBATechModules::MappingModule::CMD_SELECT));
 	CHECK_EQ(x.m->selectedModulePos().x, 1515.f);
 	CHECK_EQ(x.m->selectedModulePos().y, 38380.f);
@@ -84,11 +98,11 @@ TEST("Pylades protocol: /fader with an NRPN outside 0-299 is ignored") {
 	// Each case runs in a child process because the write corrupts the module.
 	CHECK_EQ(test::runsWithoutCrash([&] {
 		uint32_t ts0 = x.m->valuesNprnTs[0];
-		bool changed = x.m->decoder.process(fader(300, 12345));
+		bool changed = x.decoder.process(fader(300, 12345));
 		_exit(changed || x.m->valuesNprnTs[0] != ts0 ? 3 : 0);
 	}), "");
-	CHECK_EQ(test::runsWithoutCrash([&] { x.m->decoder.process(fader(1 << 28, 1)); }), "");
-	CHECK_EQ(test::runsWithoutCrash([&] { x.m->decoder.process(fader(-(1 << 28), 1)); }), "");
+	CHECK_EQ(test::runsWithoutCrash([&] { x.decoder.process(fader(1 << 28, 1)); }), "");
+	CHECK_EQ(test::runsWithoutCrash([&] { x.decoder.process(fader(-(1 << 28), 1)); }), "");
 }
 
 // Regression test. The bug it caught: R6: processOscMessage() reads arguments with
@@ -97,28 +111,26 @@ TEST("Pylades protocol: /fader with an NRPN outside 0-299 is ignored") {
 // huge NRPN (R5).
 TEST("Pylades protocol: a message with missing or wrong-typed arguments does not crash") {
 	Fixture x;
-	CHECK_EQ(test::runsWithoutCrash([&] { x.m->decoder.process(msg("/fader")); }), "");
-	CHECK_EQ(test::runsWithoutCrash([&] { x.m->decoder.process(msg("/pylades/select")); }), "");
-	CHECK_EQ(test::runsWithoutCrash([&] { x.m->decoder.process(msg("/pylades/resetparam")); }), "");
+	CHECK_EQ(test::runsWithoutCrash([&] { x.decoder.process(msg("/fader")); }), "");
+	CHECK_EQ(test::runsWithoutCrash([&] { x.decoder.process(msg("/pylades/select")); }), "");
+	CHECK_EQ(test::runsWithoutCrash([&] { x.decoder.process(msg("/pylades/resetparam")); }), "");
 	CHECK_EQ(test::runsWithoutCrash([&] {
 		OscMessage m = msg("/fader");
 		m.addFloatArg(1.f);
 		m.addFloatArg(0.5f);
-		x.m->decoder.process(m);
+		x.decoder.process(m);
 	}), "");
 }
 
 // --- Outbound: OscLink queues packets that OscSender's thread sends; a receiver on loopback checks them ---
 
 // Turns sending on to a loopback port, as the send button does. Returns the receiver, or null if the port is taken.
-inline std::unique_ptr<TheModularMind::OscReceiver> listenToSender(PyladesModule* m) {
+inline std::unique_ptr<TheModularMind::OscReceiver> listenToSender(LinkFixture& l) {
 	int port = 46000 + (int)(getpid() % 1000);
 	std::unique_ptr<TheModularMind::OscReceiver> r(new TheModularMind::OscReceiver);
 	if (!r->start(port)) return nullptr;
-	m->ip = "127.0.0.1";
-	m->txPort = std::to_string(port);
-	m->sending = true;
-	m->senderPower();
+	l.sending = true;
+	l.sender.start("127.0.0.1", port);
 	return r;
 }
 
@@ -131,17 +143,17 @@ inline bool receive(TheModularMind::OscReceiver& r, OscMessage& m) {
 }
 
 TEST("Pylades protocol: values, labels and a module change are sent with the same addresses and arguments") {
-	Fixture x;
-	auto r = listenToSender(x.m.get());
+	LinkFixture l;
+	auto r = listenToSender(l);
 	if (!r) {
 		std::printf("      (skipped: could not listen on a UDP port)\n");
 		return;
 	}
 	std::array<std::string, RSBATechModules::MAX_PAGES> labels{{"Osc", "", "", "", "", "Env"}};
-	x.m->oscLink.beginModuleChange("VCO", "VCO-1", rack::math::Vec(30, 760), 12, labels);
-	CHECK(x.m->oscLink.sendValue(7, 16383, -1, false));
-	x.m->oscLink.sendControlUpdate(7, "Freq", "440 Hz");
-	x.m->oscLink.endModuleChange();
+	l.link.beginModuleChange("VCO", "VCO-1", rack::math::Vec(30, 760), 12, labels);
+	CHECK(l.link.sendValue(7, 16383, -1, false));
+	l.link.sendControlUpdate(7, "Freq", "440 Hz");
+	l.link.endModuleChange();
 
 	OscMessage m;
 	CHECK(receive(*r, m));
@@ -175,15 +187,15 @@ TEST("Pylades protocol: values, labels and a module change are sent with the sam
 }
 
 TEST("Pylades protocol: the module list is sent as start, one message per module, end") {
-	Fixture x;
-	auto r = listenToSender(x.m.get());
+	LinkFixture l;
+	auto r = listenToSender(l);
 	if (!r) {
 		std::printf("      (skipped: could not listen on a UDP port)\n");
 		return;
 	}
 	std::vector<RSBATechModules::RackMappedModuleListItem> list;
 	for (int i = 0; i < 12; i++) list.push_back({"P M" + std::to_string(i), "Mod " + std::to_string(i), 380.f, (float)i});
-	x.m->oscLink.sendModuleList(list);
+	l.link.sendModuleList(list);
 	OscMessage m;
 	CHECK(receive(*r, m));
 	CHECK_EQ(m.getAddress(), std::string("/module/startmml"));
@@ -201,29 +213,9 @@ TEST("Pylades protocol: the module list is sent as start, one message per module
 	CHECK_EQ(m.getAddress(), std::string("/module/endmml"));
 }
 
-// Decision Q5 (phase 4): Initialize turns the network off and keeps its settings. Until stage 6 the
-// sockets stayed open after Initialize.
-TEST("Pylades: Initialize turns receiving and sending off and keeps the IP address and ports") {
-	Fixture x;
-	auto r = listenToSender(x.m.get());
-	if (!r) {
-		std::printf("      (skipped: could not listen on a UDP port)\n");
-		return;
-	}
-	std::string port = x.m->txPort;
-	x.m->onReset();
-	CHECK(!x.m->sending);
-	CHECK(!x.m->receiving);
-	CHECK_EQ(x.m->ip, std::string("127.0.0.1"));
-	CHECK_EQ(x.m->txPort, port);
-	for (int i = 0; i < 400 && x.m->oscSender.isOpen(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(5));
-	CHECK(!x.m->oscSender.isOpen());
-}
-
 TEST("Pylades protocol: nothing is sent while sending is off, even when forced") {
-	Fixture x;
-	CHECK(!x.m->sending);
-	CHECK(!x.m->oscLink.sendValue(7, 100, -1, true));
+	LinkFixture l;
+	CHECK(!l.link.sendValue(7, 100, -1, true));
 }
 
 } // namespace pylades_protocol

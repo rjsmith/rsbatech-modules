@@ -1,7 +1,7 @@
 #pragma once
 // What the modules do with library entries that the shipped mapping libraries never contain, but a
-// hand-edited or imported file can. Shared by both modules; included by test_orestes_persistence.cpp
-// and test_pylades_persistence.cpp after the module source.
+// hand-edited or imported file can. The code is shared (MappingModule); test_mapping_module.cpp runs
+// these once, on FakeModule.
 //
 // Code review phase 8: docs/review/phase8-libraries.md (findings L2 and L3).
 #include "test.hpp"
