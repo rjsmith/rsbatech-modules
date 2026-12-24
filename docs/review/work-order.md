@@ -232,6 +232,19 @@ section as a test, so the P8 dropout can't come back.
 - Shared logic tested once, against a fake controller link.
 - The parity tests are retired; the persistence key test stays.
 
+**Done** (fa098c2, 12eb534, 422dfc3 and the commit that records it).
+- `make test`: 137 passed, 0 failed, 0 known bugs. `tsan` is clean (139 passed), `asan` reports nothing
+  (134 passed), and `leaks` reports only the test names (68, from 148: fewer tests are registered). Our
+  sources build without warnings.
+- The tests went from 171 to 137 with no check dropped: the 30 shared cases ran on both modules and now run
+  once, against `FakeModule` and `FakeLink` (`tests/fake_module.hpp`); the 14 parity tests became 5 shared
+  tests and 2 per module (saved keys, leftover memory); Pylades' missing-"ip" patch case became its own test.
+- Also done, as phase 4 proposed: the links and decoders have their own files (`src/orestes/E1Link.hpp`,
+  `E1Decoder.hpp`, `src/pylades/OscLink.hpp`, `OscDecoder.hpp`), and the protocol tests drive them directly.
+  The decoders feed any `MappingModule`. No test includes a module `.cpp`: each module's code is now in its
+  header, which also stops the plugin compiling it twice (17 KB smaller).
+- The stress tests stay per module, because they also cover each transport's threads.
+
 ### Stage 9: Controller files
 
 These can be prepared in parallel with stages 4-8 and pushed together with stage 6 or later.

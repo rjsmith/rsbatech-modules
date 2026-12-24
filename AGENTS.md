@@ -9,8 +9,8 @@ that map rack module parameters to external controllers, with feedback in both d
 
 | Module | Controller | Transport | Main sources |
 |---|---|---|---|
-| **Orestes-One** (`OrestesOne`) | Electra One | MIDI NRPN (14-bit) plus SysEx that runs Lua on the E1 | `src/OrestesOne.{hpp,cpp}`, `src/OrestesOneWidget.{hpp,cpp}`; shared: `src/mapping/` |
-| **Pylades** (`Pylades`) | TouchOSC | OSC over UDP (bundled `oscpack`) | `src/Pylades.{hpp,cpp}`, `src/PyladesWidget.{hpp,cpp}`, `src/osc/` |
+| **Orestes-One** (`OrestesOne`) | Electra One | MIDI NRPN (14-bit) plus SysEx that runs Lua on the E1 | `src/OrestesOne.hpp`, `src/orestes/` (E1Link, E1Decoder), `src/OrestesOneWidget.{hpp,cpp}`; shared: `src/mapping/` |
+| **Pylades** (`Pylades`) | TouchOSC | OSC over UDP (bundled `oscpack`) | `src/Pylades.hpp`, `src/pylades/` (OscLink, OscDecoder), `src/PyladesWidget.{hpp,cpp}`, `src/osc/` |
 
 Most of the code comes from stoermelder's MIDI-CAT (PackOne) and from Oscelot. Keep that lineage in
 mind: when you fix or port something, check whether upstream already solved it the same way.
@@ -27,8 +27,8 @@ mind: when you fix or port something, check whether upstream already solved it t
 
 ### Orestes-One and Pylades run in parallel
 
-The modules share `MappingModule`; their own `.cpp` files hold only the transport (MIDI and SysEx in
-Orestes-One, OSC in Pylades). They also share one widget, `MappingWidget` (`src/mapping/MappingWidget.{hpp,cpp}`):
+The modules share `MappingModule`; their own headers (`src/OrestesOne.hpp`, `src/Pylades.hpp`) hold only the
+transport, with the controller link and message decoder in `src/orestes/` (MIDI and SysEx) and `src/pylades/` (OSC). They also share one widget, `MappingWidget` (`src/mapping/MappingWidget.{hpp,cpp}`):
 the display, every menu, learn modes, hotkeys and the library commands. Each module's widget adds only its
 transport's panel controls, and the wording comes from `MappingModule::wording()`. **A feature or fix in one
 module's transport, or in one widget's panel controls, usually needs the same change in the other.** Make both, or
@@ -53,7 +53,7 @@ RACK_DIR=~/Projects/Rack-SDK-arm64 make test       # build and run the unit test
 
 - How the harness, the sanitizer targets and the module tests work is in `tests/CLAUDE.md`.
 - `make -C tests RACK_DIR=... tsan` and `asan` report nothing today. Keep it that way.
-- The test files `#include` each module `.cpp`, which can be compiled into the runner only once, so tests for both modules go in headers those two files include.
+- Shared logic (`src/mapping/`) is tested once, against `FakeModule` and `FakeLink` (`tests/fake_module.hpp`). The links and decoders have their own protocol tests. Only what a real module adds (its saved keys, its transport fields, the stress tests) is tested per module.
 - `test_assets.cpp` checks that `plugin.json`, the README badge and `CHANGELOG.md` agree: bump all three versions together. `test_libraries.cpp` checks `presets/`: run `make test` after a mapping commit.
 - `KNOWN_BUG(name, reason)` marks a test for a reported, unfixed bug. Its failure is reported, not counted. If it starts passing the run fails: change it to `TEST`. Don't fix a known bug without the maintainer's agreement.
 - Tested only on macOS arm64. The Makefile has Linux and Windows branches that have not been run.
