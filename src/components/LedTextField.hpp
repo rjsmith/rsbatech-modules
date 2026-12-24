@@ -9,6 +9,10 @@ struct OscelotTextField : LedDisplayTextField {
 	NVGcolor bgColor;
 	bool isFocused = false;
 	bool doubleClick = false;
+	/** How far the text is scrolled left, in pixels, so that the cursor stays in view while editing. */
+	float scroll = 0.f;
+	/** The width given to Blendish, wider than any text, so a long text scrolls instead of wrapping. */
+	const float TEXT_WIDTH = 10000.f;
 
 	OscelotTextField() {
 		maxTextLength = defaultMaxTextLength;
@@ -44,14 +48,42 @@ struct OscelotTextField : LedDisplayTextField {
 				highlightColor.a = 0.5;
 				color.a = 0.9;
 				int begin = std::min(cursor, selection);
-				int end = (this == APP->event->selectedWidget) ? std::max(cursor, selection) : -1;
-				bndIconLabelCaret(args.vg, textOffset.x, textOffset.y, box.size.x - 2 * textOffset.x, box.size.y - 2 * textOffset.y, -1, color, textSize, text.c_str(),
+				bool selected = (this == APP->event->selectedWidget);
+				int end = selected ? std::max(cursor, selection) : -1;
+				updateScroll(args.vg, font->handle, selected);
+				bndIconLabelCaret(args.vg, textOffset.x - scroll, textOffset.y, TEXT_WIDTH, box.size.y - 2 * textOffset.y, -1, color, textSize, text.c_str(),
 				                  highlightColor, begin, end);
 
 				bndSetFont(APP->window->uiFont->handle);
 			}
 			nvgResetScissor(args.vg);
 		}
+	}
+
+	// Scrolls just enough to show the cursor; back to the start when the field is not being edited.
+	void updateScroll(NVGcontext* vg, int fontHandle, bool selected) {
+		if (!selected) {
+			scroll = 0.f;
+			return;
+		}
+		nvgFontFaceId(vg, fontHandle);
+		nvgFontSize(vg, textSize);
+		int c = clamp(cursor, 0, (int) text.size());
+		float caretX = c > 0 ? nvgTextBounds(vg, 0.f, 0.f, text.c_str(), text.c_str() + c, NULL) : 0.f;
+		float visible = box.size.x - 2 * textOffset.x - 2 * BND_TEXT_RADIUS; // Blendish pads the text on both sides
+		if (caretX - scroll > visible) scroll = caretX - visible;
+		if (caretX < scroll) scroll = caretX;
+		if (scroll < 0.f) scroll = 0.f;
+	}
+
+	int getTextPosition(math::Vec mousePos) override {
+		std::shared_ptr<window::Font> font = APP->window->loadFont(fontPath);
+		if (!font || font->handle < 0) return LedDisplayTextField::getTextPosition(mousePos);
+		bndSetFont(font->handle);
+		int textPos = bndIconLabelTextPosition(APP->window->vg, textOffset.x - scroll, textOffset.y, TEXT_WIDTH, box.size.y - 2 * textOffset.y, -1, textSize,
+		                                       text.c_str(), mousePos.x, mousePos.y);
+		bndSetFont(APP->window->uiFont->handle);
+		return textPos;
 	}
 
 	void onSelect(const event::Select& e) override {

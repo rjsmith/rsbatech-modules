@@ -1,3 +1,56 @@
+## 2.1.10 Unreleased
+
+- Show In / Out prefix text on each MIDI Widget
+- [FIX] Removed unused MIDI CTRL In widget
+- [FIX] A mapping for a parameter a module no longer has (for example after a plugin update) is skipped instead of crashing Rack
+- [FIX] Damaged or hand-edited patches and mapping libraries no longer crash Rack: missing text fields, out-of-range NRPNs and entries with more than 300 parameters are handled
+- [FIX] A rack mapping on NRPN 299 is now saved with the patch
+- [FIX] Short or malformed messages from the Electra One or TouchOSC are ignored instead of crashing Rack, and Pylades ignores NRPNs outside 0-299
+- [FIX] Saving a module mapping no longer also saves other modules' mapped parameters into it
+- [FIX] Memory leaks when removing the module, saving a mapping with no parameters, and sending control updates to the Electra One
+- [FIX] Initialize now turns Pylades' sending and receiving off (the IP address and ports are kept), and resets Orestes-One's "scroll to module" option
+- [FIX] Ctrl/Cmd+Shift+D starts "Clear first" mapping without also duplicating the module
+- [FIX] Removed widget log messages written every time a module is added or removed
+- [FIX] Your own mapping library is no longer replaced by the factory library when a patch's library file is missing (for example a patch from another computer) or can't be read. Rack uses your default library instead, and never saves over a file it couldn't read
+- [FIX] Choosing a file without mappings (such as a module preset) as the mapping library no longer empties the library
+- [FIX] Mapping libraries are saved through a temporary file, so a crash or full disk while saving can't leave the library empty or cut off
+- [FIX] Several Orestes-One or Pylades modules using the same mapping library now share it, so mappings saved from one are no longer lost when another saves
+- [FIX] Undo and redo now work for deleting module or plugin mappings, importing mappings, and "automap all modules"
+- [FIX] Undo and loading a module preset no longer read the mapping library while Rack's audio engine is paused, which could cause an audio dropout
+- [FIX] Pylades now uses the same 14-bit full scale (0-16383) as Orestes-One
+- [FIX] Quotes, backslashes and line breaks in module names and page labels no longer break the commands sent to the Electra One
+- [FIX] Orestes-One: a module change from the Rack panel no longer garbles a control update sent to the Electra One at the same moment
+- [FIX] Orestes-One now forgets the Electra One's last value for a control once it sends that control a new value, as Pylades does
+- [FIX] Pylades: turning sending or receiving off and on, or removing the module, while TouchOSC is in use can no longer crash Rack or stop Pylades receiving
+- [FIX] Pylades sends to TouchOSC from its own thread, so sending no longer takes time from Rack's audio engine, and looking up the host name no longer freezes Rack. The send light now shows only when Pylades can send
+- [FIX] Resending every mapped parameter to the controller is spread over several steps, to avoid audio dropouts
+- [FIX] Pylades' host field takes host names up to 253 characters (it was 15), and scrolls to keep the cursor in view
+- [FIX] Orestes-One ignores an incomplete NRPN sequence sent as MIDI CCs, and MIDI system messages other than SysEx
+- [FIX] Automap puts a module's parameters only on the controls the Electra One and TouchOSC layouts have (36 a page on 6 pages): the 37th parameter is no longer lost between pages, and parameters after the 216th are left unmapped instead of landing on the controllers' own buttons
+- [FIX] Learning a control, unmapping or re-learning a slot, and the controller's module list and locate mode no longer touch Rack's panels or the mapping library from the audio engine, which could crash Rack
+- [FIX] A previous, next, select or apply request from the controller can no longer be lost when two arrive close together
+- [FIX] Renaming a mapped slot, learning a control, and applying a library mapping or the rack mapping no longer change a slot while Rack's audio engine reads it, which could crash Rack
+- [FIX] Slot and page label edits can be undone, and page labels are cut at 20 characters without splitting an accented or other non-ASCII character
+- [FIX] "Manage library mappings" lists each plugin once, sorted by name, and in letter groups (0-9, A-C, ...) when the library has more than 20 plugins. It no longer leaks menu items each time it opens
+- [FIX] A slot's items in another module's parameter menu no longer read freed memory if the Orestes-One or Pylades module is deleted while the menu is open
+- [FIX] A patch saved with panel theme 2 shows the light panel instead of a blank one
+- [FIX] Electra One preset v2.1.10: settings that were never saved start on instead of off, page 4 knob 9 follows Rack and is sent once, SAVE TO E1 no longer sends a MIDI CC to Rack, short SysEx messages are ignored, and the next-page hint shows when the next page has a single control
+- [FIX] Electra One preset v2.1.10: messages to Rack go only to the VCVRack device's port and interfaces (they went to every interface on port 1, including DIN and USB host), messages from other ports are ignored, and a module change ending on the Settings or Select Module page no longer raises a Lua error
+- [FIX] TouchOSC layout Pylades v2.1.10.tosc: faders use the 14-bit full scale (0-16383), matching Pylades
+- [MAP] Mapped VostokInstruments v2.0.0
+- [MAP] Mapped TeknoLogical v2.0.2
+- [MAP] Mapped Venom Chaos Boxes v2.0.0
+- [MAP] Mapped AmbientModules v2.3.1
+- [MAP] Mapped PositiveSlope v2.1.0
+- [MAP] Mapped Submit v2.8.3
+- [MAP] Moved 34 Vult Modules mappings to the new Vult Modules Free plugin v2.0.17 (Basal, Trummor, Vessek, ...)
+- [MAP] Fixed mappings that put two parameters on one controller knob: 4ms Tapo, Airwindows, Tides, MixMaster, Whistle While You Work, Surge XT Flanger and RingMod, Vlippoo Box +, Noxious Poly, Spank
+- [MAP] Added the VCV Pro Compressor mapping to the VCV Pro mapping file
+- [MAP] Updated Venom mappings to v2.14.5
+- [MAP] Updated Venom Oscillations to v2.1.0 (Sofia's Daughter & Spice Factory)
+- [MAP] Updated CV Funk mappings to v2.0.36
+- [MAP] Updated Moffenzeef mappings to v2.3.0
+
 ## 2.1.9 22 Aug 2025
 
 - [FIX] Clear/reset control page labels when starting a new module mapping

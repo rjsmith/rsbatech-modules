@@ -1,7 +1,8 @@
 #pragma once
 #include "plugin.hpp"
-#include <functional>
-#include <queue>
+#include <atomic>
+#include <chrono>
+#include <thread>
 #include "oscpack/osc/OscPacketListener.h"
 
 /*
@@ -11,6 +12,8 @@ Modifications:
 
 Downgraded FATAL logging to WARN level
 Replaced OscMessage std::queue with VCVRack dsp::RingBuffer
+stop() breaks out of the listener thread's Run() and joins the thread before it deletes the socket (T4)
+start() asks the consumer, shift(), to drop the old messages instead of clearing the queue itself (T6)
 
 */
 
@@ -24,53 +27,59 @@ struct OscReceiver : public osc::OscPacketListener {
 
 	~OscReceiver() { stop(); }
 
+	/** Called from the UI thread */
 	bool start(int port) {
-		if (listenSocket) {
-			stop();
-		}
+		stop();
 		this->port = port;
-		this->queue.clear();
+		// shift(), which owns the queue's read side, drops the messages queued before now. The listener
+		// thread is stopped, so nothing else moves the queue's end.
+		flushEnd = queue.end.load();
+		flushRequested = true;
 
-		UdpListeningReceiveSocket *socket = nullptr;
 		try {
 			IpEndpointName name(IpEndpointName::ANY_ADDRESS, port);
-			socket = new UdpListeningReceiveSocket(name, this);
-
-			// Socket deleter
-			auto deleter = [](UdpListeningReceiveSocket *socket) {
-				socket->Break();
-				delete socket;
-			};
-
-			listenSocket = std::unique_ptr<UdpListeningReceiveSocket, decltype(deleter)>(socket, deleter);
-
+			listenSocket.reset(new UdpListeningReceiveSocket(name, this));
 		} catch (std::exception &e) {
 			WARN("OscReceiver couldn't create receiver on port %i, %s", port, e.what());
-			if (socket != nullptr) {
-				delete socket;
-				socket = nullptr;
-			}
 			return false;
 		}
 
+		stopping = false;
+		listenerDone = false;
 		listenThread = std::thread([this] { this->listenerProcess(); });
-		listenThread.detach();
 		return true;
 	}
 
 	void listenerProcess() {
-		while (listenSocket) {
+		while (!stopping) {
 			try {
 				listenSocket->Run();
 			} catch (std::exception &e) {
 				WARN("OscReceiver error: %s", e.what());
 			}
 		}
+		listenerDone = true;
 	}
 
-	void stop() { listenSocket.reset(); }
+	/** Called from the UI thread. Returns when the listener thread has finished and the socket is closed. */
+	void stop() {
+		if (!listenThread.joinable()) {
+			listenSocket.reset();
+			return;
+		}
+		stopping = true;
+		// Run() clears its break flag when it starts, so a break that comes before that is lost: repeat it
+		while (!listenerDone) {
+			listenSocket->AsynchronousBreak();
+			std::this_thread::sleep_for(std::chrono::milliseconds(1));
+		}
+		listenThread.join();
+		listenSocket.reset();
+	}
 
+	/** Called from the engine thread */
 	bool shift(OscMessage *message) {
+		if (flushRequested.exchange(false) && queue.start < flushEnd) queue.start = flushEnd.load();
 		if (!message) return false;
 		if (!queue.empty()) {
 			*message = queue.shift();
@@ -107,8 +116,12 @@ struct OscReceiver : public osc::OscPacketListener {
 	}
 
    private:
-	std::unique_ptr<UdpListeningReceiveSocket, std::function<void(UdpListeningReceiveSocket *)>> listenSocket;
+	std::unique_ptr<UdpListeningReceiveSocket> listenSocket;
 	dsp::RingBuffer<OscMessage, 512> queue;
 	std::thread listenThread;
+	std::atomic<bool> stopping{false};
+	std::atomic<bool> listenerDone{false};
+	std::atomic<bool> flushRequested{false};
+	std::atomic<size_t> flushEnd{0};
 };
 }  // namespace TheModularMind

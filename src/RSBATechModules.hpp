@@ -8,6 +8,30 @@ namespace RSBATechModules {
 static const int MAX_CHANNELS = 300;
 static const int MAX_NPRN_ID = 299; // 0 to MAX_NPRN_ID
 static const int MAX_PAGES = 6;
+/** Full scale of a 14-bit controller value (0 to CONTROLLER_VALUE_MAX), in both modules. */
+static const int CONTROLLER_VALUE_MAX = 16383;
+/** Most parameters whose value and display text are sent to the controller in one mapping step. A resend of
+ *  every mapping (up to 300) is spread over several steps, so it doesn't overrun one audio block. */
+static const int MAX_FEEDBACK_PER_STEP = 32;
+/** Automap gives parameter i the i-th NRPN that both controller layouts (Electra One and TouchOSC) show: they have
+ *  36 controls a page on 6 pages, and NRPNs 36, 73, 110, 147 and 184 are the pages' label groups. So parameter i
+ *  gets NRPN i + i / 36, and parameters from 216 on get none (decision E1). */
+static const int AUTOMAP_PAGE_CONTROLS = 36;
+static const int AUTOMAP_MAX_PARAMS = 6 * AUTOMAP_PAGE_CONTROLS;
+/** Page labels are cut to this many characters */
+static const size_t MAX_PAGE_LABEL_CHARS = 20;
+
+/** The first maxChars characters of a UTF-8 string, never splitting a character (U4) */
+inline std::string utf8Prefix(const std::string& s, size_t maxChars) {
+	size_t chars = 0;
+	for (size_t i = 0; i < s.size(); i++) {
+		if ((static_cast<unsigned char>(s[i]) & 0xC0) != 0x80) {
+			if (chars == maxChars) return s.substr(0, i);
+			chars++;
+		}
+	}
+	return s;
+}
 
 static const char LOAD_MIDIMAP_FILTERS[] = "VCV Rack module preset (.vcvm):vcvm, JSON (.json):json";
 static const char SAVE_JSON_FILTERS[] = "JSON (.json):json";
@@ -30,6 +54,17 @@ static const std::set<std::pair<std::string, std::string>> AUTOMAP_EXCLUDED_MODU
 static const std::string DEFAULT_LIBRARY_FILENAME = "midimap-library.json";
 static const std::string FACTORY_LIBRARY_FILENAME = "factory-midimap-library.json";
 
+/** A JSON string's value, or `fallback` when the value is missing or is not a string. */
+inline std::string jsonString(json_t* j, const std::string& fallback = "") {
+	const char* s = json_string_value(j);
+	return s ? s : fallback;
+}
+
+/** The NRPN if it is in 0..MAX_NPRN_ID, otherwise -1 (unmapped). */
+inline int validNprn(json_int_t nprn) {
+	return (nprn >= 0 && nprn <= MAX_NPRN_ID) ? (int)nprn : -1;
+}
+
 struct MemParam {
 	int paramId = -1;
     int nprn = -1;
@@ -40,21 +75,27 @@ struct MemParam {
 	float min = 0.f;
 	float max = 1.f;
 	int64_t moduleId = -1; // Only used for storing rack mapping parameters
+
+	bool operator==(const MemParam& o) const {
+		return paramId == o.paramId && nprn == o.nprn && nprnMode == o.nprnMode && label == o.label
+			&& midiOptions == o.midiOptions && slew == o.slew && min == o.min && max == o.max && moduleId == o.moduleId;
+	}
 };
 
+/** One module's mapping. Holds its parameters by value, so copies are safe (M4). */
 struct MemModule {
 	std::string pluginName;
 	std::string moduleName;
-	bool autoMapped;
-	std::list<MemParam*> paramMap;
+	bool autoMapped = false;
+	std::list<MemParam> paramMap;
 	std::array<std::string, MAX_PAGES> pageLabels = {"", "", "", "", "", ""};
-	~MemModule() {
-		for (auto it : paramMap) delete it;
-	}
 	void reset() {
-		for (auto it : paramMap) delete it;
-		paramMap.clear();	
-		for (auto it : pageLabels) it.clear();
+		paramMap.clear();
+		for (auto& it : pageLabels) it.clear();
+	}
+	bool operator==(const MemModule& o) const {
+		return pluginName == o.pluginName && moduleName == o.moduleName && autoMapped == o.autoMapped
+			&& paramMap == o.paramMap && pageLabels == o.pageLabels;
 	}
 
 };
@@ -92,9 +133,9 @@ struct RackParam : ScaledMapParam<int> {
 	CLOCKMODE clockMode = CLOCKMODE::OFF;
 	int clockSource = 0;
 
-	int setValueDeffered;
-	int getValueLast;
-	bool resetToDefault;
+	int setValueDeffered = 0;
+	int getValueLast = 0;
+	bool resetToDefault = false;
 
 	void reset(bool resetSettings = true) override {
 		if (resetSettings) {

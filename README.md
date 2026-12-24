@@ -1,7 +1,7 @@
 # RSBATech-Modules
 
 <!-- Version and License Badges -->
-![Version](https://img.shields.io/badge/version-2.1.9-green.svg?style=flat-square)
+![Version](https://img.shields.io/badge/version-2.1.10-green.svg?style=flat-square)
 ![License](https://img.shields.io/badge/license-GPLv3+-blue.svg?style=flat-square)
 ![Language](https://img.shields.io/badge/language-C++-yellow.svg?style=flat-square)
 
@@ -98,6 +98,8 @@ The software within the src/ folder is licensed under GPL 3+ (see LICENSE for mo
 
 The UI elements within the res/ folder are licensed under [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/). You may not distribute modified adaptations of these graphics.
 
+Electra One image (c) 2019-2025 Electra One
+
 ## Acknowledgements
 
 At least 80% of the code of Orestes-One was directly copied from the [MIDI-CAT MIDI controller module](https://library.vcvrack.com/Stoermelder-P1/MidiCat) which is part of the essential [stoermelder PackOne](https://github.com/stoermelder/vcvrack-packone) VCV Rack Plugin. I literally could not have created this plugin without it.  The author has gracefully OK'd the use of the software in this plugin.
@@ -149,3 +151,22 @@ Finally:
 
 - [ ] Tag last commit with ```vX.Y.Z``` before pushing to github. (This will trigger the github actions to build a new release)
 
+### Electra One preset source (`electra-one/`)
+
+The `electra-one/` folder holds a copy of the Orestes-One Electra One preset, taken from the controller with the Electra One desktop app:
+
+| File | What it is |
+| --- | --- |
+| `preset.json` | The preset layout: pages, groups and controls |
+| `main.lua` | The preset's Lua script, including `E1_PRESET_VERSION` |
+| `data.json` | Settings saved on the controller |
+| `overrides.json` | Device port overrides |
+
+The published preset that users download is still the one on [app.electra.one](https://app.electra.one). This folder exists so the preset has a history in git next to the plugin, and so a protocol change can update both sides in one commit. Copy it from the controller and commit it at each preset release.
+
+Things to know before editing it:
+
+- The desktop app watches this folder. Saving a file only stages the change; it reaches the controller when the folder is pushed (from the app, or by writing `.electra/request.json`). `electra-one/CLAUDE.md` describes the request actions and is the guide for coding agents working here.
+- `.electra/` is the app's working folder (firmware reference files, hand-over journal, baseline copies). It has its own `.gitignore` and is never committed.
+- `main.lua` and `preset.json` must be 7-bit ASCII, or the SysEx transfer to the controller refuses them.
+- There are no `main-tests.lua` cases yet. See [the phase 7 review](docs/review/phase7-electra-one.md) for suggested ones.

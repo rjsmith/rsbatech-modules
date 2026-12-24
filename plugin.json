@@ -1,11 +1,11 @@
 {
   "slug": "RSBATechModules",
   "name": "RSBATech Modules",
-  "version": "2.1.9",
+  "version": "2.1.10",
   "license": "GPL-3.0-or-later",
   "brand": "RSBATech",
   "author": "Richard Smith",
-  "authorEmail": "rsmith@rbatechnology.co.uk",
+  "authorEmail": "rsmith@rsbatechnology.co.uk",
   "authorUrl": "https://github.com/rjsmith",
   "pluginUrl": "https://github.com/rjsmith/rsbatech-modules",
   "manualUrl": "https://github.com/rjsmith/rsbatech-modules/wiki",
