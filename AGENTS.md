@@ -9,7 +9,7 @@ that map rack module parameters to external controllers, with feedback in both d
 
 | Module | Controller | Transport | Main sources |
 |---|---|---|---|
-| **Orestes-One** (`OrestesOne`) | Electra One | MIDI NRPN (14-bit) plus SysEx that runs Lua on the E1 | `src/OrestesOne.{hpp,cpp}`, `src/OrestesOneWidget.{hpp,cpp}` |
+| **Orestes-One** (`OrestesOne`) | Electra One | MIDI NRPN (14-bit) plus SysEx that runs Lua on the E1 | `src/OrestesOne.{hpp,cpp}`, `src/OrestesOneWidget.{hpp,cpp}`; shared: `src/mapping/` |
 | **Pylades** (`Pylades`) | TouchOSC | OSC over UDP (bundled `oscpack`) | `src/Pylades.{hpp,cpp}`, `src/PyladesWidget.{hpp,cpp}`, `src/osc/` |
 
 Most of the code comes from stoermelder's MIDI-CAT (PackOne) and from Oscelot. Keep that lineage in
@@ -28,9 +28,11 @@ mind: when you fix or port something, check whether upstream already solved it t
 ### Orestes-One and Pylades run in parallel
 
 The modules share `MappingModule`; their own `.cpp` files hold only the transport (MIDI and SysEx in
-Orestes-One, OSC in Pylades). Their widgets are still near-copies of each other. **A feature or fix in
-one widget, or in one module's transport, usually needs the same change in the other.** Make both, or say plainly that only one
-was changed and why.
+Orestes-One, OSC in Pylades). They also share one widget, `MappingWidget` (`src/mapping/MappingWidget.{hpp,cpp}`):
+the display, every menu, learn modes, hotkeys and the library commands. Each module's widget adds only its
+transport's panel controls, and the wording comes from `MappingModule::wording()`. **A feature or fix in one
+module's transport, or in one widget's panel controls, usually needs the same change in the other.** Make both, or
+say plainly that only one was changed and why.
 
 ## Build
 

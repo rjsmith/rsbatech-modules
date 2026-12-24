@@ -277,6 +277,10 @@ is a template on the module type. The wording ("MIDI"/"OSC", "nprn"/"FDR", panel
 small traits struct. The transport panel and menu entries come from two virtual hooks
 (`addTransportWidgets()`, `appendTransportMenu(Menu*)`).
 
+**Stage 7 built it as a plain base class**, `MappingWidget` (`src/mapping/MappingWidget.{hpp,cpp}`), not a
+template: `createModel<>()` gets each module's own small widget class, which derives from it. The wording
+comes from `MappingModule::wording()`, and the transport's panel work from `stepTransport()`.
+
 **Why a base class rather than templates (CRTP).** Rack modules are normally plain classes with virtual
 methods, and a non-template base keeps the 1,500 shared lines in a `.cpp` file, where they compile once
 and read like today's code. A template would move them into headers. The speed difference is not

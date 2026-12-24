@@ -24,11 +24,16 @@
 - [FIX] Pylades: turning sending or receiving off and on, or removing the module, while TouchOSC is in use can no longer crash Rack or stop Pylades receiving
 - [FIX] Pylades sends to TouchOSC from its own thread, so sending no longer takes time from Rack's audio engine, and looking up the host name no longer freezes Rack. The send light now shows only when Pylades can send
 - [FIX] Resending every mapped parameter to the controller is spread over several steps, to avoid audio dropouts
-- [FIX] Pylades' host field takes host names up to 253 characters (it was 15)
+- [FIX] Pylades' host field takes host names up to 253 characters (it was 15), and scrolls to keep the cursor in view
 - [FIX] Orestes-One ignores an incomplete NRPN sequence sent as MIDI CCs, and MIDI system messages other than SysEx
 - [FIX] Automap puts a module's parameters only on the controls the Electra One and TouchOSC layouts have (36 a page on 6 pages): the 37th parameter is no longer lost between pages, and parameters after the 216th are left unmapped instead of landing on the controllers' own buttons
 - [FIX] Learning a control, unmapping or re-learning a slot, and the controller's module list and locate mode no longer touch Rack's panels or the mapping library from the audio engine, which could crash Rack
 - [FIX] A previous, next, select or apply request from the controller can no longer be lost when two arrive close together
+- [FIX] Renaming a mapped slot, learning a control, and applying a library mapping or the rack mapping no longer change a slot while Rack's audio engine reads it, which could crash Rack
+- [FIX] Slot and page label edits can be undone, and page labels are cut at 20 characters without splitting an accented or other non-ASCII character
+- [FIX] "Manage library mappings" lists each plugin once, sorted by name, and in letter groups (0-9, A-C, ...) when the library has more than 20 plugins. It no longer leaks menu items each time it opens
+- [FIX] A slot's items in another module's parameter menu no longer read freed memory if the Orestes-One or Pylades module is deleted while the menu is open
+- [FIX] A patch saved with panel theme 2 shows the light panel instead of a blank one
 - [MAP] Mapped VostokInstruments v2.0.0
 - [MAP] Mapped TeknoLogical v2.0.2
 - [MAP] Mapped Venom Chaos Boxes v2.0.0

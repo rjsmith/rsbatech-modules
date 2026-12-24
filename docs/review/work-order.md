@@ -206,6 +206,27 @@ section as a test, so the P8 dropout can't come back.
 - The rest of the Q5 dead code (the unused `Map*Slider`/`Map*Label` widgets, `OSCMSG_MODULE_START`/`END`,
   `lights[0]`), and the unused `OrestesPort`.
 
+**Done** (939be6f, 3542c80, 84f4177, 558c2a6, d8b2ec5, 43dcc44 and the commit that records it).
+- `make test`: 171 passed, 0 failed, 0 known bugs. `tsan` is clean (170 passed), `asan` reports nothing
+  (165 passed), and `leaks` reports only the test names (148, from 132: the new tests' names). Our sources build without warnings.
+- The shared widget is a plain base class, `MappingWidget` (`src/mapping/MappingWidget.{hpp,cpp}`), not a
+  template. `OrestesOneWidget.cpp` (32 lines) adds the MIDI ports, and `PyladesWidget.cpp` (112 lines) the
+  network fields and switches. Each was about 1,260 lines. Two Pylades-only lines went: a DEBUG log, and an
+  extra separator in the library menu.
+- T11: fixed for the label. Label edits, learning, and applying a library entry or the rack mapping write a
+  slot's fields while it is unmapped. The stress tests now apply library entries and edit labels: before the
+  fix ThreadSanitizer reported 20 races there, and one more on `sendEndMessage`, now atomic. The numeric menu
+  settings are left as documented in phase 1.
+- U4: slot and page label edits are one undo step each, and page labels are cut at 20 characters, not bytes.
+- L7: `libraryMenuGroups()` (`MappingLibrary`) gives one item per plugin slug, sorted ignoring case, in
+  submenus 0-9, A-C, D-F, G-I, J-L, M-O, P-R, S-U, V-Z and Other once there are more than 20 plugins.
+- M5: the slot menu items find their module by id each time and do nothing once it is gone.
+- U2: the host field scrolls to keep the cursor in view.
+- U3: theme 2 shows the light panel. Q5 dead code removed; `res/components/Port.svg` is now unused but left
+  in place (`res/` artwork licence).
+- Needs a person (stage 10 session): both panels, every menu, label undo, the host field, the library
+  submenus, and the parameter menu of a module mapped by both Orestes-One and Pylades.
+
 ### Stage 8: Refactoring step 7: test restructure
 
 - Shared logic tested once, against a fake controller link.
@@ -251,7 +272,11 @@ Also:
 - A full-scale TouchOSC fader matches the parameter (R7).
 - One undo while audio plays, with no dropout (P8 is also tested automatically, so this is just a quick
   listen).
-- A look at the grouped library menus.
+- Both panels (light and dark) and every menu of both modules look right after the stage 7 widget merge.
+- Rename a slot and a page, then undo each with one Ctrl/Cmd+Z.
+- Type a long host name into Pylades' host field: the cursor stays in view, and a click places it.
+- "Manage library mappings" with the factory library: letter submenus, each plugin once.
+- Map one parameter from both Orestes-One and Pylades: its parameter menu has a section for each.
 
 Windows and Linux get CI builds only. If they should be run for real, one user smoke test of steps 1-6
 on Windows covers it.

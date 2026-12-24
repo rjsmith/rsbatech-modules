@@ -316,7 +316,7 @@ offset 6 with no length check at all ([:981-983](../../src/OrestesOne.cpp#L981-L
 
 ### T11. Slot settings changed from the menus while `process()` reads them
 
-Found while doing stage 6 of the work order. Not fixed.
+Found while doing stage 6 of the work order. The label part is fixed in stage 7 (see the end of this section).
 
 **Where.** The slot menus (`MapModuleBase.hpp`, the module widgets) set a mapped slot's `textLabel`,
 `midiOptions`, `nprns[id].nprnMode` and NRPN, and its `rackParam` limits and slew, on the UI thread.
@@ -329,3 +329,13 @@ Found while doing stage 6 of the work order. Not fixed.
 
 **Suggested fix.** Unmap the slot around a change, as `clearMap()` does, or hand the change to `process()`
 through a queue.
+
+**Stage 7.** Fixed for the label, the one that can crash: `setSlotLabel()` changes it while the slot is
+unmapped (`unmapSlot()`, then `remapSlot()`). Applying a library entry or the rack mapping, and learning a
+control, also wrote a slot's NRPN, label and settings after mapping it: they now write them first and map the
+slot last (`mapSlot()`). The module stress tests now apply library entries and edit labels, and
+ThreadSanitizer reports nothing.
+
+Left as they are: the menu sliders and options (slew, limits, NRPN mode, MIDI options) still write ints and
+floats of a mapped slot while `process()` reads them. In practice a race there gives at worst one wrong
+value, not a crash, but it is still a data race by the C++ rules.
