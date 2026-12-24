@@ -112,3 +112,62 @@ TEST("MappingLibrary: undo of an import restores the replaced entry, redo the im
 	CHECK_EQ(library->entries[MappingKey("P", "M")].moduleName, std::string("Imported"));
 	CHECK(LibraryChange::between("nothing", library, "", library->entries) == nullptr);
 }
+
+namespace {
+
+std::map<RSBATechModules::MappingKey, RSBATechModules::MemModule> entriesOf(
+		const std::vector<std::pair<std::string, std::string>>& slugAndName) {
+	std::map<RSBATechModules::MappingKey, RSBATechModules::MemModule> entries;
+	for (auto& sn : slugAndName) {
+		RSBATechModules::MemModule m;
+		m.pluginName = sn.second;
+		entries[{sn.first, "Module" + std::to_string(entries.size())}] = m;
+	}
+	return entries;
+}
+
+} // namespace
+
+// Regression test. The bug it caught (L7, phase 1): the menu looked plugins up by slug in a list keyed by
+// name, so a plugin with several mapped modules made several menu items.
+TEST("libraryMenuGroups: one item per plugin slug, named after its first entry") {
+	auto entries = entriesOf({{"Fundamental", "VCV"}, {"Fundamental", "VCV Free"}, {"Bogaudio", ""}});
+	auto groups = RSBATechModules::libraryMenuGroups(entries);
+	CHECK_EQ(groups.size(), (size_t)1);
+	CHECK_EQ(groups[0].label, std::string(""));
+	CHECK_EQ(groups[0].plugins.size(), (size_t)2);
+	CHECK_EQ(groups[0].plugins[0].slug, std::string("Bogaudio")); // no name: the slug is shown
+	CHECK_EQ(groups[0].plugins[0].name, std::string("Bogaudio"));
+	CHECK_EQ(groups[0].plugins[1].name, std::string("VCV"));
+}
+
+TEST("libraryMenuGroups: names are sorted ignoring case, equal names by slug") {
+	auto entries = entriesOf({{"b", "beta"}, {"a", "Alpha"}, {"z", "Same"}, {"y", "same"}, {"c", "Gamma"}});
+	auto plugins = RSBATechModules::libraryMenuGroups(entries)[0].plugins;
+	std::vector<std::string> slugs;
+	for (auto& p : plugins) slugs.push_back(p.slug);
+	CHECK(slugs == std::vector<std::string>({"a", "b", "c", "y", "z"}));
+}
+
+TEST("libraryMenuGroups: up to 20 plugins make a flat list, more are grouped by first letter") {
+	std::vector<std::pair<std::string, std::string>> twenty;
+	for (int i = 0; i < 20; i++) twenty.push_back({"p" + std::to_string(i), "Name" + std::to_string(i)});
+	auto flat = RSBATechModules::libraryMenuGroups(entriesOf(twenty));
+	CHECK_EQ(flat.size(), (size_t)1);
+	CHECK_EQ(flat[0].label, std::string(""));
+	CHECK_EQ(flat[0].plugins.size(), (size_t)20);
+
+	// 21 plugins: N-names in M-O, plus one per group edge; D-F, G-I, J-L and P-R stay empty and are left out
+	std::vector<std::pair<std::string, std::string>> many(twenty.begin(), twenty.begin() + 14);
+	for (auto sn : std::vector<std::pair<std::string, std::string>>{
+			{"d1", "4ms"}, {"d2", "crow"}, {"d3", "Unless"}, {"d4", "Vult"}, {"d5", "zeta"}, {"d6", "_x"}, {"d7", "alpha"}})
+		many.push_back(sn);
+	auto groups = RSBATechModules::libraryMenuGroups(entriesOf(many));
+	std::vector<std::string> labels;
+	for (auto& g : groups) labels.push_back(g.label);
+	CHECK(labels == std::vector<std::string>({"0-9", "A-C", "M-O", "S-U", "V-Z", "Other"}));
+	CHECK_EQ(groups[1].plugins.size(), (size_t)2); // alpha, crow
+	CHECK_EQ(groups[2].plugins.size(), (size_t)14);
+	CHECK_EQ(groups[4].plugins.size(), (size_t)2); // Vult, zeta
+	CHECK_EQ(groups[5].plugins[0].name, std::string("_x"));
+}

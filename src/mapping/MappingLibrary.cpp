@@ -1,5 +1,7 @@
 #include "MappingLibrary.hpp"
 #include <osdialog.h>
+#include <algorithm>
+#include <cctype>
 
 namespace RSBATechModules {
 
@@ -236,6 +238,40 @@ LibraryChange* LibraryChange::between(const std::string& name, const std::shared
 	h->library = library;
 	h->path = path;
 	return h;
+}
+
+static std::string lowerAscii(std::string s) {
+	for (char& c : s) c = (char) std::tolower((unsigned char) c);
+	return s;
+}
+
+std::vector<LibraryPluginGroup> libraryMenuGroups(const std::map<MappingKey, MemModule>& entries, size_t flatMax) {
+	// The entries are sorted by plugin slug, so each plugin's entries are next to each other.
+	std::vector<LibraryPlugin> plugins;
+	for (auto& it : entries) {
+		if (!plugins.empty() && plugins.back().slug == it.first.first) continue;
+		const std::string& name = it.second.pluginName;
+		plugins.push_back(LibraryPlugin{it.first.first, name.empty() ? it.first.first : name});
+	}
+	std::sort(plugins.begin(), plugins.end(), [](const LibraryPlugin& a, const LibraryPlugin& b) {
+		std::string la = lowerAscii(a.name), lb = lowerAscii(b.name);
+		return la != lb ? la < lb : a.slug < b.slug;
+	});
+	if (plugins.size() <= flatMax) return {LibraryPluginGroup{"", plugins}};
+
+	static const char* const LABELS[] = {"0-9", "A-C", "D-F", "G-I", "J-L", "M-O", "P-R", "S-U", "V-Z", "Other"};
+	std::vector<LibraryPluginGroup> groups;
+	for (const char* label : LABELS) groups.push_back(LibraryPluginGroup{label, {}});
+	for (const LibraryPlugin& p : plugins) {
+		unsigned char c = (unsigned char) std::tolower((unsigned char) p.name[0]);
+		size_t i = 9;
+		if (c >= '0' && c <= '9') i = 0;
+		else if (c >= 'a' && c <= 'z') i = 1 + std::min((c - 'a') / 3, 7); // V-Z takes the last five letters
+		groups[i].plugins.push_back(p);
+	}
+	groups.erase(std::remove_if(groups.begin(), groups.end(),
+		[](const LibraryPluginGroup& g) { return g.plugins.empty(); }), groups.end());
+	return groups;
 }
 
 } // namespace RSBATechModules

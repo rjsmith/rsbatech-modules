@@ -1039,23 +1039,40 @@ void MappingWidget::appendContextMenuMem(Menu* menu) {
 				}
 			}; // MidimapPluginItem
 
-			std::map<std::string, MidimapPluginItem*> l;
-			l.clear();
-
-			for (auto& it : module->library->entries) {
-				const MemModule* a = &it.second;
-				if (l.find(it.first.first) == l.end()) {
-					// Map does not already have an entry for this plugin, so add one now
-					MidimapPluginItem* midimapPluginItem = new MidimapPluginItem;
-					midimapPluginItem->text = string::f("%s", a->pluginName.c_str());
-					midimapPluginItem->module = module;
-					midimapPluginItem->pluginSlug = it.first.first;
-					l[midimapPluginItem->text] = midimapPluginItem;	
+			struct PluginGroupItem : MenuItem {
+				MappingModule* module;
+				std::vector<LibraryPlugin> plugins;
+				PluginGroupItem() {
+					rightText = RIGHT_ARROW;
 				}
-			}
+				static void addPlugins(Menu* menu, MappingModule* module, const std::vector<LibraryPlugin>& plugins) {
+					for (const LibraryPlugin& p : plugins) {
+						MidimapPluginItem* midimapPluginItem = new MidimapPluginItem;
+						midimapPluginItem->text = p.name;
+						midimapPluginItem->module = module;
+						midimapPluginItem->pluginSlug = p.slug;
+						menu->addChild(midimapPluginItem);
+					}
+				}
+				Menu* createChildMenu() override {
+					Menu* menu = new Menu;
+					addPlugins(menu, module, plugins);
+					return menu;
+				}
+			}; // PluginGroupItem
+
+			// One item per plugin slug, in submenus by first letter when there are many (L7)
 			Menu* menu = new Menu;
-			for (auto it : l) {
-				menu->addChild(it.second);
+			for (const LibraryPluginGroup& g : libraryMenuGroups(module->library->entries)) {
+				if (g.label.empty()) {
+					PluginGroupItem::addPlugins(menu, module, g.plugins);
+				} else {
+					PluginGroupItem* groupItem = new PluginGroupItem;
+					groupItem->text = g.label;
+					groupItem->module = module;
+					groupItem->plugins = g.plugins;
+					menu->addChild(groupItem);
+				}
 			}
 			return menu;
 		}

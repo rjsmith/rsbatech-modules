@@ -4,6 +4,7 @@
 #include <memory>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace RSBATechModules {
 
@@ -52,6 +53,26 @@ struct MappingLibrary {
 	 *  temporary file renamed over it. False, and the file at path unchanged, if it can't be written. */
 	bool writeFile(const std::string& path, const std::string& pluginSlug = "", size_t jsonFlags = 0) const;
 };
+
+/** A plugin in the library menu: its slug, and the name to show. */
+struct LibraryPlugin {
+	std::string slug;
+	std::string name;
+};
+
+/** A submenu of the library menu. The label is empty when the menu is one flat list. */
+struct LibraryPluginGroup {
+	std::string label;
+	std::vector<LibraryPlugin> plugins;
+};
+
+/**
+ * The plugins of a library's "Manage library mappings" menu (L7): one per plugin slug, named after its first
+ * entry, sorted by name ignoring case. Up to flatMax plugins make one flat list. More are grouped by the first
+ * letter of their names: 0-9, A-C, D-F, G-I, J-L, M-O, P-R, S-U, V-Z, and Other for names that start with
+ * neither; empty groups are left out.
+ */
+std::vector<LibraryPluginGroup> libraryMenuGroups(const std::map<MappingKey, MemModule>& entries, size_t flatMax = 20);
 
 /**
  * The undo step of a library change: the entries it changed, as they were and as they are (P4). Undo and redo
