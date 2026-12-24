@@ -35,6 +35,7 @@
 - [FIX] A slot's items in another module's parameter menu no longer read freed memory if the Orestes-One or Pylades module is deleted while the menu is open
 - [FIX] A patch saved with panel theme 2 shows the light panel instead of a blank one
 - [FIX] Electra One preset v2.1.10: settings that were never saved start on instead of off, page 4 knob 9 follows Rack and is sent once, SAVE TO E1 no longer sends a MIDI CC to Rack, short SysEx messages are ignored, and the next-page hint shows when the next page has a single control
+- [FIX] Electra One preset v2.1.10: messages to Rack go only to the VCVRack device's port and interfaces (they went to every interface on port 1, including DIN and USB host), messages from other ports are ignored, and a module change ending on the Settings or Select Module page no longer raises a Lua error
 - [FIX] TouchOSC layout Pylades v2.1.10.tosc: faders use the 14-bit full scale (0-16383), matching Pylades
 - [MAP] Mapped VostokInstruments v2.0.0
 - [MAP] Mapped TeknoLogical v2.0.2

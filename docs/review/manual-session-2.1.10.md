@@ -174,7 +174,7 @@ mapping, and an unmapped parameter has none.
 
 ## Afterwards
 
-- [ ] Publish the E1 preset v2.1.10 on app.electra.one.
+- [ ] Publish the E1 preset v2.1.10 on app.electra.one, after the plugin 2.1.10 is in the VCV library.
 - [ ] CHANGELOG: the `## 2.1.10 Unreleased` heading becomes the release date.
 - [ ] Tag `v2.1.10` and push, when asked.
 

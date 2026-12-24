@@ -270,8 +270,9 @@ the E1 connected, but no manual steps.
   behaviour on the instrument.
 - The preset revision is 2.1.10 (`E1_PRESET_VERSION` and the preset name, which said v2.1.5): E2, E3, E5,
   E6 and E7 as suggested, and the safe part of E8 (local globals, unused code and constant removed, the
-  byte 4 comment, `ticks` in `timer.onTick`). Not done from E8: naming the SysEx interface or sending
-  through the device, checking the input port, and the `window.stop()` held across commands.
+  byte 4 comment, `ticks` in `timer.onTick`). Not done from E8 at first: naming the SysEx interface or
+  sending through the device, checking the input port, and the `window.stop()` held across commands
+  (the first two were done later, below).
 - Pushed to the E1 (mk2, firmware 5.1.0, bank 2 slot 6) on 2026-12-24: 6 of 6 cases passed. The
   maintainer then confirmed on the instrument: Orestes-One connects, values move both ways, SAVE TO E1
   keeps a setting across a reload (title "SETTINGS v2.1.10 -> O1 V2.1.10"), the next-page hint, and the
@@ -282,6 +283,20 @@ the E1 connected, but no manual steps.
 - R7: `touchosc/Pylades v2.1.10.tosc` replaces v2.1.3. Its ROOT script scales faders by 16383 both ways
   (it was 16535) and `OSC_PRESET_VERSION` is 2.1.10. Not yet tried in TouchOSC.
 - Still to do by the maintainer: publish the preset on app.electra.one.
+- After the manual session (2026-12-24), at the maintainer's request:
+  - The six cases are approved (31892d2, on their own), after cases 2 and 6 were changed to pass a real
+    MIDI input (0fbd1ac).
+  - E8, the rest except `window.stop()`, which is left as it is by choice (259b9b1): every SysEx to
+    Orestes-One goes through the VCVRack device instead of every interface of port 1, and `midi.onSysex`
+    ignores other ports. New unapproved case for the port check. Pushed to bank 2 slot 6: 7 of 7 passed.
+    Checked on the instrument: values both ways, a module change from Rack, and prev, next, apply and
+    module select from the E1.
+  - Found in the controller log: a module change that ended on page 11 or 12 raised in
+    `showNextPageHint()` (prev-page group 276 or 277), so `endChangeE1Module()` stopped early. In the
+    2.1.6 preset too. Fixed in 6e80e3d: no hints above page 6, and control set 1 only on pages 1-6.
+    A test case can't cover it (`pages.display()` takes effect only after a test run). Checked on the
+    instrument: a module selected on page 12 loads and jumps to page 1, and a module change from Rack
+    on page 11 stays on page 11.
 
 ### Stage 10: Release 2.1.10
 
