@@ -35,33 +35,33 @@ struct Fixture {
 
 TEST("Pylades protocol: /fader sets the received value") {
 	Fixture x;
-	CHECK(x.m->processOscMessage(fader(133, 8192)));
+	CHECK(x.m->decoder.process(fader(133, 8192)));
 	CHECK_EQ(x.m->valuesNprn[133], 8192);
-	CHECK(!x.m->processOscMessage(fader(133, 8192)));
+	CHECK(!x.m->decoder.process(fader(133, 8192)));
 }
 
 TEST("Pylades protocol: TouchOSC commands set the matching request") {
 	Fixture x;
-	CHECK(x.m->processOscMessage(msg("/pylades/next")));
+	CHECK(x.m->decoder.process(msg("/pylades/next")));
 	CHECK(x.m->hasCommand(RSBATechModules::MappingModule::CMD_NEXT));
-	CHECK(x.m->processOscMessage(msg("/pylades/prev")));
+	CHECK(x.m->decoder.process(msg("/pylades/prev")));
 	CHECK(x.m->hasCommand(RSBATechModules::MappingModule::CMD_PREV));
-	CHECK(x.m->processOscMessage(msg("/pylades/listmodules")));
+	CHECK(x.m->decoder.process(msg("/pylades/listmodules")));
 	CHECK(x.m->hasCommand(RSBATechModules::MappingModule::CMD_LIST_MODULES));
 	OscMessage reset = msg("/pylades/resetparam");
 	reset.addIntArg(299);
-	CHECK(x.m->processOscMessage(reset));
+	CHECK(x.m->decoder.process(reset));
 	CHECK(x.m->cmdResetParameter);
 	CHECK_EQ(x.m->cmdResetParameterNPRN, 299);
-	CHECK(x.m->processOscMessage(msg("/pylades/resend")));
+	CHECK(x.m->decoder.process(msg("/pylades/resend")));
 	CHECK(x.m->hasCommand(RSBATechModules::MappingModule::CMD_RESEND_FEEDBACK));
-	CHECK(x.m->processOscMessage(msg("/pylades/apply/modulemapping")));
+	CHECK(x.m->decoder.process(msg("/pylades/apply/modulemapping")));
 	CHECK(x.m->hasCommand(RSBATechModules::MappingModule::CMD_APPLY));
-	CHECK(x.m->processOscMessage(msg("/pylades/apply/rackmapping")));
+	CHECK(x.m->decoder.process(msg("/pylades/apply/rackmapping")));
 	CHECK(x.m->hasCommand(RSBATechModules::MappingModule::CMD_APPLY_RACK_MAPPING));
-	CHECK(x.m->processOscMessage(msg("/pylades/version")));
+	CHECK(x.m->decoder.process(msg("/pylades/version")));
 	CHECK(x.m->hasCommand(RSBATechModules::MappingModule::CMD_VERSION_POLL));
-	CHECK(!x.m->processOscMessage(msg("/pylades/unknown")));
+	CHECK(!x.m->decoder.process(msg("/pylades/unknown")));
 }
 
 TEST("Pylades protocol: /pylades/select carries the module position as y then x floats") {
@@ -69,7 +69,7 @@ TEST("Pylades protocol: /pylades/select carries the module position as y then x 
 	OscMessage m = msg("/pylades/select");
 	m.addFloatArg(38380.f);
 	m.addFloatArg(1515.f);
-	CHECK(x.m->processOscMessage(m));
+	CHECK(x.m->decoder.process(m));
 	CHECK(x.m->hasCommand(RSBATechModules::MappingModule::CMD_SELECT));
 	CHECK_EQ(x.m->selectedModulePos().x, 1515.f);
 	CHECK_EQ(x.m->selectedModulePos().y, 38380.f);
@@ -84,11 +84,11 @@ TEST("Pylades protocol: /fader with an NRPN outside 0-299 is ignored") {
 	// Each case runs in a child process because the write corrupts the module.
 	CHECK_EQ(test::runsWithoutCrash([&] {
 		uint32_t ts0 = x.m->valuesNprnTs[0];
-		bool changed = x.m->processOscMessage(fader(300, 12345));
+		bool changed = x.m->decoder.process(fader(300, 12345));
 		_exit(changed || x.m->valuesNprnTs[0] != ts0 ? 3 : 0);
 	}), "");
-	CHECK_EQ(test::runsWithoutCrash([&] { x.m->processOscMessage(fader(1 << 28, 1)); }), "");
-	CHECK_EQ(test::runsWithoutCrash([&] { x.m->processOscMessage(fader(-(1 << 28), 1)); }), "");
+	CHECK_EQ(test::runsWithoutCrash([&] { x.m->decoder.process(fader(1 << 28, 1)); }), "");
+	CHECK_EQ(test::runsWithoutCrash([&] { x.m->decoder.process(fader(-(1 << 28), 1)); }), "");
 }
 
 // Regression test. The bug it caught: R6: processOscMessage() reads arguments with
@@ -97,14 +97,14 @@ TEST("Pylades protocol: /fader with an NRPN outside 0-299 is ignored") {
 // huge NRPN (R5).
 TEST("Pylades protocol: a message with missing or wrong-typed arguments does not crash") {
 	Fixture x;
-	CHECK_EQ(test::runsWithoutCrash([&] { x.m->processOscMessage(msg("/fader")); }), "");
-	CHECK_EQ(test::runsWithoutCrash([&] { x.m->processOscMessage(msg("/pylades/select")); }), "");
-	CHECK_EQ(test::runsWithoutCrash([&] { x.m->processOscMessage(msg("/pylades/resetparam")); }), "");
+	CHECK_EQ(test::runsWithoutCrash([&] { x.m->decoder.process(msg("/fader")); }), "");
+	CHECK_EQ(test::runsWithoutCrash([&] { x.m->decoder.process(msg("/pylades/select")); }), "");
+	CHECK_EQ(test::runsWithoutCrash([&] { x.m->decoder.process(msg("/pylades/resetparam")); }), "");
 	CHECK_EQ(test::runsWithoutCrash([&] {
 		OscMessage m = msg("/fader");
 		m.addFloatArg(1.f);
 		m.addFloatArg(0.5f);
-		x.m->processOscMessage(m);
+		x.m->decoder.process(m);
 	}), "");
 }
 

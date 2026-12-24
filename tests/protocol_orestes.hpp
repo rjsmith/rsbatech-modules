@@ -106,17 +106,17 @@ struct Fixture {
 
 TEST("Orestes-One protocol: packed NRPN SysEx sets the received value") {
 	Fixture x;
-	CHECK(x.m->midiProcessMessage(sysex({0x00, 0x01, 0x05, 0x40, 0x00})));
+	CHECK(x.m->decoder.process(sysex({0x00, 0x01, 0x05, 0x40, 0x00})));
 	CHECK_EQ(x.m->valuesNprn[133], 8192);
 	// The same value again is not a change
-	CHECK(!x.m->midiProcessMessage(sysex({0x00, 0x01, 0x05, 0x40, 0x00})));
+	CHECK(!x.m->decoder.process(sysex({0x00, 0x01, 0x05, 0x40, 0x00})));
 }
 
 TEST("Orestes-One protocol: NRPN as a CC 99/98/6/38/101/100 sequence sets the received value") {
 	Fixture x;
 	bool changed = false;
 	for (auto msg : {cc(99, 1), cc(98, 5), cc(6, 64), cc(38, 1), cc(101, 127), cc(100, 127)})
-		changed = x.m->midiProcessMessage(msg);
+		changed = x.m->decoder.process(msg);
 	CHECK(changed);
 	CHECK_EQ(x.m->valuesNprn[133], 8193);
 }
@@ -126,16 +126,16 @@ TEST("Orestes-One protocol: NRPN as a CC 99/98/6/38/101/100 sequence sets the re
 TEST("Orestes-One protocol: an incomplete CC NRPN sequence is dropped") {
 	Fixture x;
 	for (auto msg : {cc(99, 1), cc(98, 5), cc(6, 64), cc(38, 1), cc(100, 127)})
-		x.m->midiProcessMessage(msg);
+		x.m->decoder.process(msg);
 	CHECK_EQ(x.m->valuesNprn[133], 8193);
 	bool changed = false;
 	for (auto msg : {cc(99, 1), cc(98, 6), cc(6, 2), cc(100, 127)}) // no CC 38
-		changed = x.m->midiProcessMessage(msg) || changed;
+		changed = x.m->decoder.process(msg) || changed;
 	CHECK(!changed);
 	CHECK_EQ(x.m->valuesNprn[134], -1);
 	// The next complete sequence is still received
 	for (auto msg : {cc(99, 1), cc(98, 6), cc(6, 2), cc(38, 3), cc(100, 127)})
-		changed = x.m->midiProcessMessage(msg);
+		changed = x.m->decoder.process(msg);
 	CHECK(changed);
 	CHECK_EQ(x.m->valuesNprn[134], 259);
 }
@@ -144,18 +144,18 @@ TEST("Orestes-One protocol: an incomplete CC NRPN sequence is dropped") {
 // went to the SysEx parser.
 TEST("Orestes-One protocol: only SysEx goes to the SysEx parser") {
 	Fixture x;
-	CHECK(!x.m->midiProcessMessage(bytes({0xF2, 0x00, 0x7F, 0x7F, 0x00, 0x01, 0x05, 0x40, 0x00, 0xF7})));
+	CHECK(!x.m->decoder.process(bytes({0xF2, 0x00, 0x7F, 0x7F, 0x00, 0x01, 0x05, 0x40, 0x00, 0xF7})));
 	CHECK_EQ(x.m->valuesNprn[133], -1);
-	CHECK(!x.m->midiProcessMessage(bytes({0xF8})));
+	CHECK(!x.m->decoder.process(bytes({0xF8})));
 }
 
 TEST("Orestes-One protocol: NRPN above 299 is ignored") {
 	Fixture x;
-	CHECK(!x.m->midiProcessMessage(sysex({0x00, 0x02, 0x2C, 0x7F, 0x7F}))); // 300
-	CHECK(!x.m->midiProcessMessage(sysex({0x00, 0x7F, 0x7F, 0x7F, 0x7F}))); // 16383
+	CHECK(!x.m->decoder.process(sysex({0x00, 0x02, 0x2C, 0x7F, 0x7F}))); // 300
+	CHECK(!x.m->decoder.process(sysex({0x00, 0x7F, 0x7F, 0x7F, 0x7F}))); // 16383
 	bool changed = false;
 	for (auto msg : {cc(99, 2), cc(98, 44), cc(6, 1), cc(38, 1), cc(100, 127)})
-		changed = x.m->midiProcessMessage(msg);
+		changed = x.m->decoder.process(msg);
 	CHECK(!changed);
 	for (int i = 0; i <= MAX_NPRN_ID; i++) CHECK_EQ(x.m->valuesNprn[i], -1);
 }
@@ -163,28 +163,28 @@ TEST("Orestes-One protocol: NRPN above 299 is ignored") {
 TEST("Orestes-One protocol: SysEx with another manufacturer id is ignored") {
 	Fixture x;
 	rack::midi::Message m = bytes({0xF0, 0x00, 0x21, 0x45, 0x00, 0x01, 0x05, 0x40, 0x00, 0xF7});
-	CHECK(!x.m->midiProcessMessage(m));
+	CHECK(!x.m->decoder.process(m));
 	CHECK_EQ(x.m->valuesNprn[133], -1);
 }
 
 TEST("Orestes-One protocol: E1 commands set the matching request") {
 	Fixture x;
-	CHECK(x.m->midiProcessMessage(sysex({0x01, 0x01})));
+	CHECK(x.m->decoder.process(sysex({0x01, 0x01})));
 	CHECK(x.m->hasCommand(RSBATechModules::MappingModule::CMD_NEXT));
-	CHECK(x.m->midiProcessMessage(sysex({0x01, 0x02})));
+	CHECK(x.m->decoder.process(sysex({0x01, 0x02})));
 	CHECK(x.m->hasCommand(RSBATechModules::MappingModule::CMD_PREV));
-	CHECK(x.m->midiProcessMessage(sysex({0x01, 0x04})));
+	CHECK(x.m->decoder.process(sysex({0x01, 0x04})));
 	CHECK(x.m->hasCommand(RSBATechModules::MappingModule::CMD_LIST_MODULES));
-	CHECK(x.m->midiProcessMessage(sysex({0x01, 0x05, 0x02, 0x2B})));
+	CHECK(x.m->decoder.process(sysex({0x01, 0x05, 0x02, 0x2B})));
 	CHECK(x.m->cmdResetParameter);
 	CHECK_EQ(x.m->cmdResetParameterNPRN, 299);
-	CHECK(x.m->midiProcessMessage(sysex({0x01, 0x07})));
+	CHECK(x.m->decoder.process(sysex({0x01, 0x07})));
 	CHECK(x.m->hasCommand(RSBATechModules::MappingModule::CMD_APPLY));
-	CHECK(x.m->midiProcessMessage(sysex({0x01, 0x08})));
+	CHECK(x.m->decoder.process(sysex({0x01, 0x08})));
 	CHECK(x.m->hasCommand(RSBATechModules::MappingModule::CMD_APPLY_RACK_MAPPING));
-	CHECK(x.m->midiProcessMessage(sysex({0x01, 0x09})));
+	CHECK(x.m->decoder.process(sysex({0x01, 0x09})));
 	CHECK(x.m->hasCommand(RSBATechModules::MappingModule::CMD_VERSION_POLL));
-	CHECK(!x.m->midiProcessMessage(sysex({0x01, 0x0A})));
+	CHECK(!x.m->decoder.process(sysex({0x01, 0x0A})));
 }
 
 TEST("Orestes-One protocol: module select carries the module position as y then x strings") {
@@ -192,7 +192,7 @@ TEST("Orestes-One protocol: module select carries the module position as y then 
 	rack::midi::Message m = sysex({0x01, 0x03});
 	addString(m, "38380");
 	addString(m, "1515");
-	CHECK(x.m->midiProcessMessage(m));
+	CHECK(x.m->decoder.process(m));
 	CHECK(x.m->hasCommand(RSBATechModules::MappingModule::CMD_SELECT));
 	CHECK_EQ(x.m->selectedModulePos().x, 1515.f);
 	CHECK_EQ(x.m->selectedModulePos().y, 38380.f);
@@ -202,8 +202,8 @@ TEST("Orestes-One protocol: module select carries the module position as y then 
 // bytes 7 and 8 with at(); a shorter message throws std::out_of_range on the engine thread, which ends Rack.
 TEST("Orestes-One protocol: a short packed NRPN or reset SysEx does not crash") {
 	Fixture x;
-	CHECK_EQ(test::runsWithoutCrash([&] { x.m->midiProcessMessage(sysex({0x00, 0x01, 0x05})); }), "");
-	CHECK_EQ(test::runsWithoutCrash([&] { x.m->midiProcessMessage(sysex({0x01, 0x05})); }), "");
+	CHECK_EQ(test::runsWithoutCrash([&] { x.m->decoder.process(sysex({0x00, 0x01, 0x05})); }), "");
+	CHECK_EQ(test::runsWithoutCrash([&] { x.m->decoder.process(sysex({0x01, 0x05})); }), "");
 }
 
 // Regression test. The bug it caught: R2: floatFromSysEx() trusts the length byte, reading past the end of a
@@ -214,13 +214,13 @@ TEST("Orestes-One protocol: a module select with a bad position does not crash")
 		rack::midi::Message m = sysex({0x01, 0x03});
 		addString(m, "");
 		addString(m, "");
-		x.m->midiProcessMessage(m);
+		x.m->decoder.process(m);
 	}), "");
 	CHECK_EQ(test::runsWithoutCrash([&] {
 		rack::midi::Message m = sysex({0x01, 0x03});
 		addString(m, "ab");
 		addString(m, "10");
-		x.m->midiProcessMessage(m);
+		x.m->decoder.process(m);
 	}), "");
 }
 

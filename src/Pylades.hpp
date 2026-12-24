@@ -7,6 +7,8 @@
 #include "mapping/MappingLibrary.hpp"
 #include "mapping/ControllerLink.hpp"
 #include "mapping/MappingModule.hpp"
+#include "pylades/OscLink.hpp"
+#include "pylades/OscDecoder.hpp"
 #include "digital/ScaledMapParam.hpp"
 #include "components/MenuLabelEx.hpp"
 #include "components/SubMenuSlider.hpp"
@@ -24,160 +26,8 @@ namespace Pylades {
 
 static const std::string RXPORT_DEFAULT = "8881";
 static const std::string TXPORT_DEFAULT = "8880";
-static const std::string OSCMSG_FADER = "/fader";
-static const std::string OSCMSG_PREV_MODULE = "/pylades/prev";
-static const std::string OSCMSG_NEXT_MODULE = "/pylades/next";
-static const std::string OSCMSG_SELECT_MODULE = "/pylades/select";
-static const std::string OSCMSG_LIST_MODULES = "/pylades/listmodules";
-static const std::string OSCMSG_RESET_PARAM = "/pylades/resetparam";
-static const std::string OSCMSG_RESEND = "/pylades/resend";
-static const std::string OSCMSG_APPLY_MODULE = "/pylades/apply/modulemapping";
-static const std::string OSCMSG_APPLY_RACK_MAPPING = "/pylades/apply/rackmapping";
-static const std::string OSCMSG_VERSION_POLL = "/pylades/version";
-
 
 struct PyladesModule : MappingModule {
-
-/**
- * The link to TouchOSC. Builds each OSC packet in the calling thread's own buffer, without allocating,
- * and queues it for oscSender's thread to send.
- */
-struct OscLink : ControllerLink {
-	public:
-
-    OscLink(PyladesModule& module): moduleRef(module) {
-		forgetSentValues();
-	}
-
-	void forgetSentValues() override {
-		std::fill_n(lastNPRNValuesSent.begin(), MAX_CHANNELS, -1);
-	}
-
-	/**
-	 * Send fader value, and optionally rich display value and name
-	 */
-    void sendControlUpdate(int id, const std::string& name, const std::string& displayValue) override {
-        if (!moduleRef.sending) return;
-        queueBundle(TheModularMind::OscSender::ENGINE, [&](osc::OutboundPacketStream& p) {
-			p << osc::BeginMessage("/fader/info")
-			  << (osc::int32) id // controller id
-			  << displayValue.c_str() // displayValue
-			  << name.c_str() // parameter display name
-			  << osc::EndMessage;
-		});
-   }
-
-   /**
-    * Inform TouchOSC that a change module action is starting
-    */
-   void beginModuleChange(const std::string& moduleName, const std::string& moduleDisplayName, math::Vec pos, int maxNprnId, const std::array<std::string, MAX_PAGES>& pageLabels) override {
-		if (!moduleRef.sending) return;
-		queueBundle(TheModularMind::OscSender::UI, [&](osc::OutboundPacketStream& p) {
-			p << osc::BeginMessage("/module/changing")
-			  << moduleName.c_str()
-			  << moduleDisplayName.c_str()
-			  << pos.y
-			  << pos.x
-			  << (osc::int32) maxNprnId;
-		    for (const std::string& it : pageLabels) {
-		    	p << it.c_str();
-		    }
-			p << osc::EndMessage;
-		});
-   }
-
- 	/**
- 	 * Inform TouchOSC that a change module sequence has completed
- 	 */
-   void endModuleChange() override {
-   		if (!moduleRef.sending) return;
-		queueBundle(TheModularMind::OscSender::ENGINE, [&](osc::OutboundPacketStream& p) {
-			p << osc::BeginMessage("/module/end") << osc::EndMessage;
-		});
-   }
-
-   /**
-    * Sends a series of messages to TouchOSC to transmit the list of mapped modules in the current Rack patch.
-    */
-   void sendModuleList(const std::vector<RackMappedModuleListItem>& modules) override {
-
-		if (moduleRef.sending) {
-			
-	        // 1. Send a startmml message
-			queueBundle(TheModularMind::OscSender::UI, [&](osc::OutboundPacketStream& p) {
-				p << osc::BeginMessage("/module/startmml") << osc::EndMessage;
-			});
-
-	        // 2. Send a OscMessage for each mapped module, 10 to a bundle
-	        for (size_t first = 0; first < modules.size(); first += 10) {
-				queueBundle(TheModularMind::OscSender::UI, [&](osc::OutboundPacketStream& p) {
-					for (size_t i = first; i < modules.size() && i < first + 10; i++) {
-						const RackMappedModuleListItem& m = modules[i];
-						p << osc::BeginMessage("/module/mappedmodule")
-						  << m.getModuleKey().c_str()
-						  << m.getModuleDisplayName().c_str()
-						  << m.getY()
-						  << m.getX()
-						  << osc::EndMessage;
-					}
-				});
-	        }
-
-	        // 3. Finish with a endMappedModuleList OscMessage
-			queueBundle(TheModularMind::OscSender::UI, [&](osc::OutboundPacketStream& p) {
-				p << osc::BeginMessage("/module/endmml") << osc::EndMessage;
-			});
-
-	    } else {
-	    	WARN("Cannot send module list whilst not connected");
-	    }
-   }
-
-    void sendVersion(const std::string& o1Version) override {
-    	if (!moduleRef.sending) return;
-		queueBundle(TheModularMind::OscSender::ENGINE, [&](osc::OutboundPacketStream& p) {
-			p << osc::BeginMessage("/pylades/version") << o1Version.c_str() << osc::EndMessage;
-		});
-    } 
-
-    bool sendValue(int nprn, int value, int valueNprnIn, bool force) override {
-
-		if (!moduleRef.sending || ((value == lastNPRNValuesSent[nprn] || value == valueNprnIn) && !force)) {
-			return false;
-		}
-    	// DEBUG("Sending value %d nprn %d valueNprnIn %d lastNPRNValuesSent %d force %d", value, nprn, valueNprnIn, lastNPRNValuesSent[nprn], force);
-
-		lastNPRNValuesSent[nprn] = value;
-
-		queueBundle(TheModularMind::OscSender::ENGINE, [&](osc::OutboundPacketStream& p) {
-			p << osc::BeginMessage("/fader") << (osc::int32) nprn << (osc::int32) value << osc::EndMessage;
-		});
-		return true;
-
-    }
-
-private:
-	std::array<int, MAX_CHANNELS> lastNPRNValuesSent{};
-	/** One packet buffer per thread that sends */
-	char packetBuffers[TheModularMind::OscSender::NUM_PRODUCERS][TheModularMind::OscSender::MAX_PACKET_SIZE];
-	PyladesModule& moduleRef;
-
-	/** Builds one bundle, as TouchOSC has always received them, and queues it */
-	template <class F>
-	void queueBundle(TheModularMind::OscSender::Producer producer, F addMessages) {
-		try {
-			osc::OutboundPacketStream p(packetBuffers[producer], TheModularMind::OscSender::MAX_PACKET_SIZE);
-			p << osc::BeginBundleImmediate;
-			addMessages(p);
-			p << osc::EndBundle;
-			moduleRef.oscSender.send(producer, p);
-		} catch (osc::Exception& e) {
-			WARN("OSC message not sent: %s", e.what());
-		}
-	}
-
-};
-
 	TheModularMind::OscReceiver oscReceiver;
 	TheModularMind::OscSender oscSender;
 	std::string ip = "localhost";
@@ -204,7 +54,8 @@ private:
 		NUM_LIGHTS
 	};
 
-    OscLink oscLink = OscLink(*this);
+    OscLink oscLink{oscSender, sending};
+    OscDecoder decoder{*this};
 
 	/** [Stored to JSON] */
 	bool receiving = false;
@@ -233,7 +84,7 @@ private:
 		TheModularMind::OscMessage rxMessage;
 		oscReceived = false;
 		while(oscReceiver.shift(&rxMessage)) {
-			bool r = processOscMessage(rxMessage);
+			bool r = decoder.process(rxMessage);
 			oscReceived = oscReceived || r;
 		}
 		return oscReceived;
@@ -361,108 +212,6 @@ private:
 	}
 
 
-	/**
-	 * Parses OSC commands sent from TouchOSC.
-	 * 
-	 * Processing for the non-fader commands are deferred to later in the process() function
-	 * 
-	 * OSC Messages and arguments
-	 * 
-	 * /fader (updated fader value from TouchOSC)
-	 * ======
-	 * [0] 		Controller Id (int)
-	 * [1]		Value (int, 0-16383 14 bit integer)
-	 * 
-	 * /pylades/next (jump to next mapped module to right of current selected module in rack)
-	 * =============
-	 * []
-	 * 
-	 * /pylades/prev (jump to next mapped module to left of current selected module in rack)
-	 * =============
-	 * []
-	 * 
-	 * /pylades/select (jump to select mapped module)
-	 * ===============
-	 * [0]		Module Y (row) rack co-ordinate (float)
-	 * [1]		Module X (column) rack co-ordinate (float)
-	 * 
-	 * /pylades/listmodules (return list of mapped modules in the rack)
-	 * ====================
-	 * []
-	 * 
-	 * /pylades/resetparam (resets mapped parameter to its default value)
-	 * ===================
-	 * [0] 		Controller Id (int)
-	 * 
-	 * /pylades/resend (re-sends info on current mapped parameters)
-	 * ===============
-	 * []
-	 * 
-	 */ 
-	bool processOscMessage(TheModularMind::OscMessage msg) {
-
-		std::string address = msg.getAddress();
-
-		// DEBUG("OSC message %s", address.c_str());
-
-		if (address == OSCMSG_FADER) {
-			if (msg.getArgType(0) != osc::INT32_TYPE_TAG || msg.getArgType(1) != osc::INT32_TYPE_TAG)
-				return false;
-			int nprn = msg.getArgAsInt(0);
-			int value = msg.getArgAsInt(1);
-			return onControllerValue(nprn, value);
-		} else if (address == OSCMSG_NEXT_MODULE) {
-			// DEBUG("Received an OSC Next Command");
-            requestCommand(CMD_NEXT);
-            return true;
-		} else if (address == OSCMSG_PREV_MODULE) {
-            // DEBUG("Received an OSC Prev Command");
-            cancelCommand(CMD_NEXT);
-            requestCommand(CMD_PREV);
-            return true;
-		} else if (address == OSCMSG_SELECT_MODULE) {
-            // DEBUG ("Received an OSC Module Select Command");
-            if (msg.getArgType(0) != osc::FLOAT_TYPE_TAG || msg.getArgType(1) != osc::FLOAT_TYPE_TAG)
-                return false;
-            float moduleY = msg.getArgAsFloat(0);
-            float moduleX = msg.getArgAsFloat(1);
-            requestSelect(Vec(moduleX, moduleY));
-            return true;
-		} else if (address == OSCMSG_LIST_MODULES) {
-            // DEBUG("Received an OSC List Mapped Modules Command");
-            requestCommand(CMD_LIST_MODULES);
-            return true;
-        } else if (address == OSCMSG_RESET_PARAM) {
-        	// DEBUG("Received an OSC Reset Parameter Command for id %d", cmdResetParameterNPRN);
- 			if (msg.getArgType(0) != osc::INT32_TYPE_TAG)
- 				return false;
- 			cmdResetParameter = true;
-            cmdResetParameterNPRN = msg.getArgAsInt(0);            
-            return true;
-        } else if (address == OSCMSG_RESEND) {
-        	// DEBUG("Received an OSC Re-send OSC Feedback Command");
-            requestCommand(CMD_RESEND_FEEDBACK);
-            return true;
-        } else if (address == OSCMSG_APPLY_MODULE) {
-        	// Remotely switch on the "apply" mode, so next mouse click will apply mapped settings for selected module
-        	// DEBUG("Received an OSC Apply Module Command");
-	        requestCommand(CMD_APPLY);
-	        return true;	
-        } else if (address == OSCMSG_APPLY_RACK_MAPPING) {
-        	// DEBUG("Received an OSC Apply Rack Mapping Command");
-	        requestCommand(CMD_APPLY_RACK_MAPPING);
-	        return true;
-        } else if (address == OSCMSG_VERSION_POLL) {
-        	// DEBUG("Received an OSC Version Poll Command");
-	        requestCommand(CMD_VERSION_POLL);
-	        return true;
-		} else {
-			WARN("Discarding unknown OSC message. OSC message had address: %s and %i args", msg.getAddress().c_str(), (int)msg.getNumArgs());
-			return false;
-		};
-
-
-	};
 
 
 	/* Delete all mapped modules belonging to same plugin, add to undo history */

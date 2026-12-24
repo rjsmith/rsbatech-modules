@@ -10,7 +10,7 @@ static int registered = (persistence::registerPersistenceTests<RSBATechModules::
 struct PyladesParityTraits {
 	using M = RSBATechModules::Pylades::PyladesModule;
 	static RSBATechModules::RackParam& param(M* m, int id) { return m->rackParam[id]; }
-	static bool receive(M* m, int nprn, int value) { return m->processOscMessage(pylades_protocol::fader(nprn, value)); }
+	static bool receive(M* m, int nprn, int value) { return m->decoder.process(pylades_protocol::fader(nprn, value)); }
 	static std::vector<std::string> transportKeys() { return {"receiving", "sending", "ip", "txPort", "rxPort"}; }
 	static void enableSending(M* m) { m->sending = true; }
 };
