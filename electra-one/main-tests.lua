@@ -35,7 +35,7 @@ local SETTINGS = {
 -- E2: each setting is what was saved, and on where nothing was saved.
 -- Before the fix the load-time toggle calls turned every unsaved setting off.
 -- On a slot whose data.json saves all nine this passes either way.
-test.case("settings load as saved, and on when not saved", function()
+test.case("settings load as saved, and on when not saved", { approved = "2026-12-24" }, function()
   local saved = {}
   recall(saved)
   initSettingsPage()
@@ -48,7 +48,7 @@ end)
 
 -- E3: feedback from Rack reaches control 2 at both ends of the range,
 -- and control 121 (NRPN 119) has a virtual entry to receive it.
-test.case("packed NRPN from Rack moves the control", function()
+test.case("packed NRPN from Rack moves the control", { approved = "2026-12-24" }, function()
   test.clear()
   midi.onSysex(FROM_RACK, packedNrpn(0, 16383))
   test.eq(parameterMap.get(1, PT_VIRTUAL, 0), 16383, "NRPN 0 at 16383")
@@ -60,7 +60,7 @@ test.case("packed NRPN from Rack moves the control", function()
   test.none(test.sent(), "feedback is not echoed back to Rack")
 end)
 
-test.case("turning control 2 sends a packed NRPN", function()
+test.case("turning control 2 sends a packed NRPN", { approved = "2026-12-24" }, function()
   test.turn(2, 0)
   test.clear()
   test.turn(2, 200)
@@ -75,7 +75,7 @@ test.case("turning control 2 sends a packed NRPN", function()
 end)
 
 -- Major.minor must match; patch and any suffix may differ.
-test.case("the version check shows and hides the warning", function()
+test.case("the version check shows and hides the warning", { approved = "2026-12-24" }, function()
   local warning = groups.get(272)
   o1Version("2.2.0")
   test.eq(warning:isVisible(), true, "2.2.0 is incompatible")
@@ -84,7 +84,7 @@ test.case("the version check shows and hides the warning", function()
 end)
 
 -- E7: page 2 starts at NRPN 37, so a mapping up to 37 has a page 2.
-test.case("the next-page hint shows when page 2 has a control", function()
+test.case("the next-page hint shows when page 2 has a control", { approved = "2026-12-24" }, function()
   pages.display(1)
   test.tick()
   test.eq(pages.getActive():getId(), 1, "on page 1")
@@ -98,7 +98,7 @@ test.case("the next-page hint shows when page 2 has a control", function()
 end)
 
 -- E6: the handler reads ten bytes; a shorter message is ignored.
-test.case("a short SysEx is ignored", function()
+test.case("a short SysEx is ignored", { approved = "2026-12-24" }, function()
   local ok, err = pcall(midi.onSysex, FROM_RACK, hexBlock("F0 00 7F 7F 00 F7"))
   test.ok(ok, err)
   ok, err = pcall(midi.onSysex, FROM_RACK, hexBlock("F0 F7"))
