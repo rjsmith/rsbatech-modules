@@ -225,7 +225,7 @@ section as a test, so the P8 dropout can't come back.
 - U3: theme 2 shows the light panel. Q5 dead code removed; `res/components/Port.svg` is now unused but left
   in place (`res/` artwork licence).
 - Needs a person (stage 10 session): both panels, every menu, label undo, the host field, the library
-  submenus, and the parameter menu of a module mapped by both Orestes-One and Pylades.
+  submenus, and the parameter menu of a parameter mapped by Orestes-One and of one mapped by Pylades.
 - CI: run 51561864045 (74bf5da) built win-x64, lin-x64 and mac-x64; mac-arm64 got no runner (see stage 8).
 
 ### Stage 8: Refactoring step 7: test restructure
@@ -286,6 +286,8 @@ the E1 connected, but no manual steps.
 ### Stage 10: Release 2.1.10
 
 - **The manual session** (below), then tag `v2.1.10`.
+  Done on 2026-12-24, all 15 tests pass: [manual-session-2.1.10.md](manual-session-2.1.10.md), which also lists
+  three changes for after 2.1.10.
 - Publish the E1 preset (v2.1.10) on app.electra.one.
 
 ### Afterwards
@@ -318,7 +320,9 @@ Also:
 - Rename a slot and a page, then undo each with one Ctrl/Cmd+Z.
 - Type a long host name into Pylades' host field: the cursor stays in view, and a click places it.
 - "Manage library mappings" with the factory library: letter submenus, each plugin once.
-- Map one parameter from both Orestes-One and Pylades: its parameter menu has a section for each.
+- A mapped parameter's menu has one section, headed by the module that holds its mapping (Orestes-One or
+  Pylades), whose items act on that module; an unmapped parameter has none. A parameter has one mapping at a
+  time.
 
 Windows and Linux get CI builds only. If they should be run for real, one user smoke test of steps 1-6
 on Windows covers it.
