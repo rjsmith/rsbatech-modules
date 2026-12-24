@@ -1,6 +1,6 @@
 #pragma once
 // Controller protocol tests for Orestes-One (Electra One over MIDI). Included by
-// test_orestes_persistence.cpp after src/OrestesOne.cpp, whose types it uses.
+// test_orestes_persistence.cpp after src/OrestesOne.hpp, whose types it uses.
 //
 // Inbound: midi::Message values are passed to midiProcessMessage(), as process() does.
 // Outbound: a stand-in midi::OutputDevice records what E1Link sends.

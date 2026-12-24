@@ -1,6 +1,6 @@
 #pragma once
 // Controller protocol tests for Pylades (TouchOSC over OSC). Included by
-// test_pylades_persistence.cpp after src/Pylades.cpp, whose types it uses.
+// test_pylades_persistence.cpp after src/Pylades.hpp, whose types it uses.
 //
 // Inbound: OscMessage values are passed to processOscMessage(), as process() does with the
 // messages OscReceiver queues. The receiver listens on every network interface, so these

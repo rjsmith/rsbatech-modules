@@ -59,7 +59,7 @@ ifdef ARCH_LIN
 endif
 
 # The plugin sources under test, compiled unchanged. oscpack is only needed by the OSC tests.
-# OrestesOne.cpp and Pylades.cpp are #included by their test files, which need the module types.
+# The modules (src/OrestesOne.hpp, src/Pylades.hpp) are header-only and included by their test files.
 SRC_UNDER_TEST := ../src/pluginsettings.cpp ../src/mapping/MappingLibrary.cpp ../src/mapping/MappingModule.cpp
 ifdef ARCH_WIN
 	SRC_UNDER_TEST += $(wildcard ../src/osc/oscpack/ip/win32/*.cpp)
