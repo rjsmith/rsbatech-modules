@@ -125,8 +125,6 @@ struct ThemedModuleWidget : BASE {
 				return "res/" + baseName + ".svg";
 			case 1:
 				return "res/dark/" + baseName + ".svg";
-			case 2:
-				return "res/bright/" + baseName + ".svg";
 		}
 	}
 

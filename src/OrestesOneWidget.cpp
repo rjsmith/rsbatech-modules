@@ -294,8 +294,6 @@ struct OrestesOneWidget : ThemedModuleWidget<OrestesOneModule>, ParamWidgetConte
 		if (module) {
    			// DEBUG("Unregistering map widget");
 			OverlayMessageWidget::unregisterProvider(mapWidget);
-		} else {
-			INFO ("Destructor - no module");
 		}
 	}
 
@@ -322,7 +320,7 @@ struct OrestesOneWidget : ThemedModuleWidget<OrestesOneModule>, ParamWidgetConte
 			if (module->takeCommand(MappingModule::CMD_APPLY_RACK_MAPPING)) {
 				module->expMemApplyRackMapping();
 			}
-			module->lights[0].setBrightness(learnMode == LEARN_MODE::MEM);
+			module->lights[OrestesOneModule::LIGHT_APPLY].setBrightness(learnMode == LEARN_MODE::MEM);
 
 			// Load the mapping library here, on the UI thread, when the module asks for it
 			module->loadLibraryIfNeeded();
