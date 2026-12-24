@@ -21,7 +21,6 @@ struct E1Decoder {
 
     /** NPRN Parsing */
     bool isPendingNPRN = true; // TRUE if processing a NPRN sequence, start CC 99, end CC 100
-    int lastNPRNcc; // Tracks last received NPRN message
     std::array<uint8_t, 4> nprnMsg{}; // Stores raw received nprn CC values (ignoring the NULL CC commands)
     uint8_t nprnParts = 0; // Which of CC 98, 6 and 38 the pending NPRN sequence has had (bits 0, 1, 2)
 
