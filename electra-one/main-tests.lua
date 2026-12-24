@@ -104,3 +104,13 @@ test.case("a short SysEx is ignored", { approved = "2026-12-24" }, function()
   ok, err = pcall(midi.onSysex, FROM_RACK, hexBlock("F0 F7"))
   test.ok(ok, err)
 end)
+
+-- E8: a message on another port is not Orestes-One's and is ignored.
+test.case("SysEx on another port is ignored", function()
+  midi.onSysex(FROM_RACK, packedNrpn(5, 100))
+  test.eq(parameterMap.get(1, PT_VIRTUAL, 5), 100, "port 1 is taken")
+  midi.onSysex({ interface = USB_DEV, port = PORT_2 }, packedNrpn(5, 200))
+  test.eq(parameterMap.get(1, PT_VIRTUAL, 5), 100, "port 2 is ignored")
+  midi.onSysex({ interface = MIDI_IO, port = PORT_1 }, packedNrpn(5, 300))
+  test.eq(parameterMap.get(1, PT_VIRTUAL, 5), 300, "port 1 on DIN is taken")
+end)

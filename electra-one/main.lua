@@ -47,6 +47,10 @@ local MODULE_GRID_TITLE_GROUP_ID <const> = 223 -- on page 12
 local FIRST_NEXT_PAGE_GROUP_ID <const> = 262 -- on pages 1-5
 local FIRST_PREV_PAGE_GROUP_ID <const> = 267 -- on pages 2-6
 local SETTINGS_PAGE_TITLE_GROUP_ID <const> = 290 -- on page 11
+
+-- The VCVRack device (device 1): every SysEx to Orestes-One goes through it, on
+-- the port and interfaces set for it, rather than on every interface of port 1
+local vcvRack = devices.get(1)
 local START_WINDOW_STOP_COUNTDOWN <const> = 10 -- one second
 
 local windowStopCountdown = 0 -- automatic backup restore window rendering
@@ -204,6 +208,9 @@ end
 --
 function midi.onSysex(midiInput, sysexBlock)
 
+  -- Only Orestes-One's port: the port set for the VCVRack device
+  if (midiInput.port ~= vcvRack:getPort()) then return end
+
   -- A packed NPRN message is 10 bytes; reading past the end raises
   if (sysexBlock:getLength() < 10) then return end
 
@@ -251,7 +258,7 @@ function parameterMap.onChange(valueObjects, origin, midiValue)
   table.insert(sysexBlock, midiValue >> 7)
   table.insert(sysexBlock, midiValue & 0x7F)
   
-  midi.sendSysex(PORT_1, sysexBlock)
+  vcvRack:sendSysex(sysexBlock)
 
 end
 
@@ -419,36 +426,36 @@ end
 
 function sendVCVRackNext(valueObject, value) 
   if(value == 0) then return end
-  midi.sendSysex(PORT_1, {0x00, 0x7f, 0x7f, 0x01, 0x01} )
+  vcvRack:sendSysex({0x00, 0x7f, 0x7f, 0x01, 0x01} )
 end
 
 function sendVCVRackPrev(valueObject, value) 
   if(value == 0) then return end
-  midi.sendSysex(PORT_1, {0x00, 0x7f, 0x7f, 0x01, 0x02} )
+  vcvRack:sendSysex({0x00, 0x7f, 0x7f, 0x01, 0x02} )
 end
 
 function sendVCVRackApply() 
-  midi.sendSysex(PORT_1, {0x00, 0x7f, 0x7f, 0x01, 0x07} )
+  vcvRack:sendSysex({0x00, 0x7f, 0x7f, 0x01, 0x07} )
 end
 
 function sendVCVRackMList()
  print("Send VCVRackMlist")
  ignoreEndMML = false
- midi.sendSysex(PORT_1, {0x00, 0x7f, 0x7f, 0x01, 0x04} )
+ vcvRack:sendSysex({0x00, 0x7f, 0x7f, 0x01, 0x04} )
 end
 
 function sendVCVRackResendMIDIFeedback()
   -- log("Sending re-send MIDI feedback command")
-  midi.sendSysex(PORT_1, {0x00, 0x7f, 0x7f, 0x01, 0x06} )
+  vcvRack:sendSysex({0x00, 0x7f, 0x7f, 0x01, 0x06} )
 end
 
 function sendVCVRackApplyRackMapping()
   -- log("Sending Apply Rack Mapping command")
-  midi.sendSysex(PORT_1, {0x00, 0x7f, 0x7f, 0x01, 0x08} )
+  vcvRack:sendSysex({0x00, 0x7f, 0x7f, 0x01, 0x08} )
 end
 
 function sendVCVRackPollVersion()
-  midi.sendSysex(PORT_1, {0x00, 0x7f, 0x7f, 0x01, 0x09} )
+  vcvRack:sendSysex({0x00, 0x7f, 0x7f, 0x01, 0x09} )
 end
 
 -- Called from any select module button on the Select Module Grid page
@@ -496,7 +503,7 @@ function doSelectModuleToVCVRack(moduleName, moduleY, moduleX, row, col)
   pages.display(1) 
 
   -- Send Command to VCVRack to change selected module
-  midi.sendSysex(PORT_1, selectModuleSysEx)
+  vcvRack:sendSysex(selectModuleSysEx)
 
   addToRecentModulesList(moduleName, moduleY, moduleX, row, col)
 
@@ -516,7 +523,7 @@ function doResetVCVRackControl(controlId)
     local paramNumber = msg:getParameterNumber()
     -- Send a Reset Parameter Command to VCVRack
     local resetParameterSysEx = {0x00, 0x7f, 0x7f, 0x01, 0x05, paramNumber >> 7 , paramNumber & 0x7f}
-    midi.sendSysex(PORT_1, resetParameterSysEx)
+    vcvRack:sendSysex(resetParameterSysEx)
 end
 
 -- Encode float number as length byte + ascii string bytes
