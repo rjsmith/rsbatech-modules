@@ -332,7 +332,8 @@ function endChangeE1Module()
   hideUnmappedControls()
   window.resume()
   showNextPageHint()
-  pages.setActiveControlSet(1)
+  -- Only on the control pages: Settings (11) and Select Module (12) keep their control set
+  if (pages.getActive():getId() <= 6) then pages.setActiveControlSet(1) end
   windowStopCountdown = 0
 end
 
@@ -574,6 +575,9 @@ function showNextPageHint()
 
   local currentPage = pages.getActive()
   local pageNum = currentPage:getId() -- 1-12
+
+  -- The page hints are on the control pages 1-6 only
+  if (pageNum > 6) then return end
   
   if (pageNum < 6) then
     -- Next page group

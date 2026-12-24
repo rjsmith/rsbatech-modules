@@ -114,3 +114,4 @@ test.case("SysEx on another port is ignored", function()
   midi.onSysex({ interface = MIDI_IO, port = PORT_1 }, packedNrpn(5, 300))
   test.eq(parameterMap.get(1, PT_VIRTUAL, 5), 300, "port 1 on DIN is taken")
 end)
+
