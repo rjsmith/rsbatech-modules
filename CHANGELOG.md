@@ -34,6 +34,8 @@
 - [FIX] "Manage library mappings" lists each plugin once, sorted by name, and in letter groups (0-9, A-C, ...) when the library has more than 20 plugins. It no longer leaks menu items each time it opens
 - [FIX] A slot's items in another module's parameter menu no longer read freed memory if the Orestes-One or Pylades module is deleted while the menu is open
 - [FIX] A patch saved with panel theme 2 shows the light panel instead of a blank one
+- [FIX] Electra One preset v2.1.10: settings that were never saved start on instead of off, page 4 knob 9 follows Rack and is sent once, SAVE TO E1 no longer sends a MIDI CC to Rack, short SysEx messages are ignored, and the next-page hint shows when the next page has a single control
+- [FIX] TouchOSC layout Pylades v2.1.10.tosc: faders use the 14-bit full scale (0-16383), matching Pylades
 - [MAP] Mapped VostokInstruments v2.0.0
 - [MAP] Mapped TeknoLogical v2.0.2
 - [MAP] Mapped Venom Chaos Boxes v2.0.0

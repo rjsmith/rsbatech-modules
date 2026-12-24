@@ -263,9 +263,30 @@ These can be prepared in parallel with stages 4-8 and pushed together with stage
 **Check:** each push from the Electra One desktop app runs `main-tests.lua` on the controller. That needs
 the E1 connected, but no manual steps.
 
+**Done** (fb613ec, 796c840, f670707 and the commit that records it).
+- E9: `electra-one/main-tests.lua` has six cases: settings load as saved or on (E2), packed NRPN feedback
+  for NRPN 0 and 119 (E3), the packed NRPN a turn sends, the version warning, the next-page hint at maxId
+  37 (E7), and a short SysEx (E6). None is approved: that is for the maintainer, who confirmed the
+  behaviour on the instrument.
+- The preset revision is 2.1.10 (`E1_PRESET_VERSION` and the preset name, which said v2.1.5): E2, E3, E5,
+  E6 and E7 as suggested, and the safe part of E8 (local globals, unused code and constant removed, the
+  byte 4 comment, `ticks` in `timer.onTick`). Not done from E8: naming the SysEx interface or sending
+  through the device, checking the input port, and the `window.stop()` held across commands.
+- Pushed to the E1 (mk2, firmware 5.1.0, bank 2 slot 6) on 2026-12-24: 6 of 6 cases passed. The
+  maintainer then confirmed on the instrument: Orestes-One connects, values move both ways, SAVE TO E1
+  keeps a setting across a reload (title "SETTINGS v2.1.10 -> O1 V2.1.10"), the next-page hint, and the
+  pot-touch actions.
+- Case 1 can't show E2 on that slot: its `data.json` saves all nine settings, which overwrite whatever the
+  load did. E2 stays in the stage 10 session, on a slot with no saved settings. The tests were not run
+  against the old preset, so cases 2, 5 and 6 have not been seen to fail on it.
+- R7: `touchosc/Pylades v2.1.10.tosc` replaces v2.1.3. Its ROOT script scales faders by 16383 both ways
+  (it was 16535) and `OSC_PRESET_VERSION` is 2.1.10. Not yet tried in TouchOSC.
+- Still to do by the maintainer: publish the preset on app.electra.one.
+
 ### Stage 10: Release 2.1.10
 
 - **The manual session** (below), then tag `v2.1.10`.
+- Publish the E1 preset (v2.1.10) on app.electra.one.
 
 ### Afterwards
 
@@ -288,7 +309,9 @@ Also:
 
 - On a fresh E1 slot, the preset's settings start **on** (E2).
 - Page 4, knob 9 on the E1 follows Rack (E3).
-- A full-scale TouchOSC fader matches the parameter (R7).
+- TouchOSC with `Pylades v2.1.10.tosc` shows v2.1.10 and connects to Pylades, and a full-scale fader
+  matches the parameter (R7).
+- SAVE TO E1 sends nothing to Rack (E5): no Orestes-One CC mapping moves when it is pressed.
 - One undo while audio plays, with no dropout (P8 is also tested automatically, so this is just a quick
   listen).
 - Both panels (light and dark) and every menu of both modules look right after the stage 7 widget merge.
