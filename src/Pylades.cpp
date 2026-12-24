@@ -303,6 +303,11 @@ private:
 		return string::f("FDR%03d", nprn);
 	}
 
+	const Wording& wording() override {
+		static const Wording w = {"OSC", "OSC", "Value", "OSC", "OSC %03d"};
+		return w;
+	}
+
 
 	bool isValidPort(std::string port) {
 		bool isValid = false;

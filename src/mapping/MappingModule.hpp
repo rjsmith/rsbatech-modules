@@ -178,6 +178,15 @@ struct MappingModule : Module {
 	virtual std::string handleTitle() = 0;
 	/** The name of an NRPN control in a handle label, e.g. "nprn005" */
 	virtual std::string controlName(int nprn) = 0;
+	/** The words the shared widget's menus use for this module's transport */
+	struct Wording {
+		const char* transport;  // "Clear %s assignment", "Learn %s", "Ignore %s devices", ...
+		const char* inputMode;  // "Input mode for %s"
+		const char* slotInput;  // a slot menu's "Input %s" label
+		const char* paramInput; // a parameter menu's "Input %s" label
+		const char* control;    // a parameter menu's name for the control, with its NRPN
+	};
+	virtual const Wording& wording() = 0;
 
 	/** Takes a value the controller sent to an NRPN control, and learns it if a slot is learning.
 	 *  False if the value is unchanged or the NRPN is out of range. */

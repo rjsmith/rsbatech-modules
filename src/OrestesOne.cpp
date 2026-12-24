@@ -343,6 +343,11 @@ struct OrestesOneModule : MappingModule {
 		return string::f("nprn%03d", nprn);
 	}
 
+	const Wording& wording() override {
+		static const Wording w = {"MIDI", "NPRN", "MIDI NPRN", "MIDI NPRN", "NPRN %03d"};
+		return w;
+	}
+
 	bool midiProcessMessage(midi::Message msg) {
 		switch (msg.getStatus()) {
 			// cc
