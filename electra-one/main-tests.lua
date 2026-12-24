@@ -11,6 +11,9 @@ local function packedNrpn(nrpn, value)
   return block
 end
 
+-- The input a message from Orestes-One arrives on: USB device, port 1
+local FROM_RACK = { interface = USB_DEV, port = PORT_1 }
+
 local function hexBlock(text)
   local block = SysexBlock()
   block:writeHex(text)
@@ -47,11 +50,11 @@ end)
 -- and control 121 (NRPN 119) has a virtual entry to receive it.
 test.case("packed NRPN from Rack moves the control", function()
   test.clear()
-  midi.onSysex(nil, packedNrpn(0, 16383))
+  midi.onSysex(FROM_RACK, packedNrpn(0, 16383))
   test.eq(parameterMap.get(1, PT_VIRTUAL, 0), 16383, "NRPN 0 at 16383")
-  midi.onSysex(nil, packedNrpn(0, 0))
+  midi.onSysex(FROM_RACK, packedNrpn(0, 0))
   test.eq(parameterMap.get(1, PT_VIRTUAL, 0), 0, "NRPN 0 at 0")
-  midi.onSysex(nil, packedNrpn(119, 8192))
+  midi.onSysex(FROM_RACK, packedNrpn(119, 8192))
   test.eq(parameterMap.get(1, PT_VIRTUAL, 119), 8192, "NRPN 119, control 121")
   test.tick()
   test.none(test.sent(), "feedback is not echoed back to Rack")
@@ -96,8 +99,8 @@ end)
 
 -- E6: the handler reads ten bytes; a shorter message is ignored.
 test.case("a short SysEx is ignored", function()
-  local ok, err = pcall(midi.onSysex, nil, hexBlock("F0 00 7F 7F 00 F7"))
+  local ok, err = pcall(midi.onSysex, FROM_RACK, hexBlock("F0 00 7F 7F 00 F7"))
   test.ok(ok, err)
-  ok, err = pcall(midi.onSysex, nil, hexBlock("F0 F7"))
+  ok, err = pcall(midi.onSysex, FROM_RACK, hexBlock("F0 F7"))
   test.ok(ok, err)
 end)
