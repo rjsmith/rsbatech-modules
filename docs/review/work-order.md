@@ -226,6 +226,7 @@ section as a test, so the P8 dropout can't come back.
   in place (`res/` artwork licence).
 - Needs a person (stage 10 session): both panels, every menu, label undo, the host field, the library
   submenus, and the parameter menu of a module mapped by both Orestes-One and Pylades.
+- CI: run 51561864045 (74bf5da) built win-x64, lin-x64 and mac-x64; mac-arm64 got no runner (see stage 8).
 
 ### Stage 8: Refactoring step 7: test restructure
 
@@ -244,6 +245,11 @@ section as a test, so the P8 dropout can't come back.
   The decoders feed any `MappingModule`. No test includes a module `.cpp`: each module's code is now in its
   header, which also stops the plugin compiling it twice (17 KB smaller).
 - The stress tests stay per module, because they also cover each transport's threads.
+- CI: in run 51589987893 (66a8940) the mac-arm64 job was cancelled again, for the third time in four
+  pushes: "not acquired by Runner of type hosted", with GitHub's notice of capacity constraints on macOS
+  arm64 runners. Both Mac jobs asked for a `macos-15` runner at once. 996c6e7 builds both architectures in
+  one Mac job, and run 51593488457 (996c6e7, which also removes unused NRPN parse fields in f8e4a5f and
+  39bf648) built and checked all four platforms.
 
 ### Stage 9: Controller files
 
