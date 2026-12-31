@@ -57,6 +57,19 @@ struct OscLink : ControllerLink {
 		});
    }
 
+   /**
+    * Renames one control page. TouchOSC shows the page number for an empty name.
+    */
+   void sendPageLabel(int page, const std::string& label) override {
+		if (!sending) return;
+		queueBundle(TheModularMind::OscSender::UI, [&](osc::OutboundPacketStream& p) {
+			p << osc::BeginMessage("/page/label")
+			  << (osc::int32) (page + 1)
+			  << label.c_str()
+			  << osc::EndMessage;
+		});
+   }
+
  	/**
  	 * Inform TouchOSC that a change module sequence has completed
  	 */

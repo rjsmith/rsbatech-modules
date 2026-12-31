@@ -74,3 +74,61 @@ TEST("MappingModule: Initialize resets scroll-to-module") {
 	m->onReset();
 	CHECK(!m->scrollToModule);
 }
+
+TEST("MappingModule: a changed page name is sent once, also by undo, redo and clearing the mappings") {
+	labels::InEngine<FakeModule> x("Fake");
+	test::FakeLink& link = x.m->fakeLink;
+	x.m->pageLabels[0] = "Loaded"; // as a patch does, before the widget's first step
+	x.m->stepUi();
+	CHECK_EQ(link.count("sendPageLabel"), 0);
+
+	x.m->setPageLabel(1, "Env");
+	x.m->stepUi();
+	x.m->stepUi();
+	CHECK_EQ(link.count("sendPageLabel"), 1);
+	CHECK_EQ(link.calls.back(), std::string("sendPageLabel 1 Env"));
+	APP->history->undo();
+	x.m->stepUi();
+	CHECK_EQ(link.count("sendPageLabel"), 2);
+	CHECK_EQ(link.calls.back(), std::string("sendPageLabel 1 "));
+	APP->history->redo();
+	x.m->stepUi();
+	CHECK_EQ(link.count("sendPageLabel"), 3);
+	CHECK_EQ(link.calls.back(), std::string("sendPageLabel 1 Env"));
+
+	link.calls.clear();
+	x.m->clearMaps_WithLock();
+	x.m->stepUi();
+	CHECK_EQ(link.count("sendPageLabel"), 2);
+	CHECK_EQ(link.count("sendPageLabel 0 "), 1);
+	CHECK_EQ(link.count("sendPageLabel 1 "), 1);
+}
+
+TEST("MappingModule: applying a mapping sends its page names only with the module change") {
+	labels::InEngine<FakeModule> x("Fake");
+	test::FakeLink& link = x.m->fakeLink;
+	x.m->stepUi();
+	x.m->setPageLabel(0, "Mine");
+	x.m->stepUi();
+	link.calls.clear();
+
+	json_t* entryJ = json_loads(R"({"ps": "PluginT", "ms": "Target", "am": false, "pn": "PluginT", "mn": "Target",
+		"pm": [{"p": 0, "n": 0, "nm": 0, "l": "", "o": 0, "s": 0.0, "m": 0.0, "x": 1.0}],
+		"pl": ["Osc", "", "", "", "", ""]})", 0, nullptr);
+	x.m->midiMapJSONToMidiMap(entryJ);
+	json_decref(entryJ);
+	x.m->expMemApply(x.target);
+	x.m->stepUi();
+	CHECK_EQ(x.m->pageLabels[0], std::string("Osc"));
+	CHECK_EQ(link.count("beginModuleChange"), 1);
+	CHECK_EQ(link.count("sendPageLabel"), 0);
+
+	x.m->rackMapping.paramMap.push_back(x.m->library->find("PluginT", "Target")->paramMap.front());
+	x.m->rackMapping.paramMap.back().moduleId = x.target->id;
+	x.m->rackMapping.pageLabels[0] = "Rack";
+	x.m->expMemApplyRackMapping();
+	x.m->stepUi();
+	CHECK_EQ(x.m->pageLabels[0], std::string("Rack"));
+	CHECK_EQ(link.count("beginModuleChange"), 2);
+	CHECK_EQ(link.count("sendPageLabel"), 0);
+}

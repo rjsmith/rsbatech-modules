@@ -445,6 +445,13 @@ void MappingModule::stepUi() {
 		ModuleWidget* mw = paramHandles[id].moduleId >= 0 ? APP->scene->rack->getModule(paramHandles[id].moduleId) : nullptr;
 		paramHandles[id].indicate(mw);
 	}
+	// Send the page names that changed: edited, cleared, undone or loaded from a preset
+	for (int i = 0; i < MAX_PAGES; i++) {
+		if (pageLabels[i] == sentPageLabels[i]) continue;
+		if (sentPageLabelsValid) link->sendPageLabel(i, pageLabels[i]);
+		sentPageLabels[i] = pageLabels[i];
+	}
+	sentPageLabelsValid = true;
 }
 
 void MappingModule::resendFeedback() {
@@ -848,6 +855,9 @@ void MappingModule::expMemApply(Module* m, math::Vec pos) {
     for (int i = 0; i < MAX_PAGES; i++) {
         pageLabels[i] = map->pageLabels[i];
     }
+    // beginModuleChange() sent them
+    sentPageLabels = pageLabels;
+    sentPageLabelsValid = true;
 
 	updateMapLen();
 
@@ -896,6 +906,9 @@ void MappingModule::expMemApplyRackMapping() {
     for (int i = 0; i < MAX_PAGES; i++) {
         pageLabels[i] = rackMapping.pageLabels[i];
     }
+    // beginModuleChange() sent them
+    sentPageLabels = pageLabels;
+    sentPageLabelsValid = true;
 
 	updateMapLen();
 

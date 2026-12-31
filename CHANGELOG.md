@@ -1,6 +1,7 @@
 ## 2.1.10 Unreleased
 
 - Show In / Out prefix text on each MIDI Widget
+- Page names you enter, reset or undo in Rack appear on the Electra One and TouchOSC straight away
 - [FIX] Removed unused MIDI CTRL In widget
 - [FIX] A mapping for a parameter a module no longer has (for example after a plugin update) is skipped instead of crashing Rack
 - [FIX] Damaged or hand-edited patches and mapping libraries no longer crash Rack: missing text fields, out-of-range NRPNs and entries with more than 300 parameters are handled

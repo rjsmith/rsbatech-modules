@@ -136,6 +136,10 @@ struct MappingModule : Module {
 
     /** [Stored to Json] */
     std::array<std::string, MAX_PAGES> pageLabels = {"", "", "", "", "", ""}; // Current mapped module control page labels
+    /** The page labels the controller has, for stepUi() to send the ones that change. UI thread only. */
+    std::array<std::string, MAX_PAGES> sentPageLabels;
+    /** False until the first stepUi(), which takes the labels a patch loaded as sent */
+    bool sentPageLabelsValid = false;
 
 	// MEM-
 	// Pointer of the MEM's attribute

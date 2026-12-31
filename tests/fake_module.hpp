@@ -25,6 +25,9 @@ struct FakeLink : RSBATechModules::ControllerLink {
 	                       const std::array<std::string, RSBATechModules::MAX_PAGES>& pageLabels) override {
 		calls.push_back("beginModuleChange " + key);
 	}
+	void sendPageLabel(int page, const std::string& label) override {
+		calls.push_back("sendPageLabel " + std::to_string(page) + " " + label);
+	}
 	void endModuleChange() override {
 		calls.push_back("endModuleChange");
 	}

@@ -323,6 +323,21 @@ TEST("Orestes-One protocol: quotes, backslashes and line breaks in names are esc
 	CHECK_EQ(Recorder::lua(rec.sent[6]), std::string("mappedMI(\"123456789012345\", 3, 4)"));
 }
 
+TEST("Orestes-One protocol: a page name is sent by itself, and an empty one as the preset's own name") {
+	rack::midi::Output port;
+	E1Link out(port, port);
+	Recorder rec(port);
+	out.sendPageLabel(0, "Say \"hi\"");
+	out.sendPageLabel(2, "Filt\xC3\xA9r");
+	out.sendPageLabel(5, "");
+	CHECK_EQ(rec.sent.size(), 3u);
+	if (rec.sent.size() != 3u) return;
+	for (auto& b : rec.sent) CHECK(sevenBitBody(b));
+	CHECK_EQ(Recorder::lua(rec.sent[0]), std::string("changePageLabel(\"Say \\\"hi\\\"\", 1)"));
+	CHECK_EQ(Recorder::lua(rec.sent[1]), std::string("changePageLabel(\"Filtr\", 3)"));
+	CHECK_EQ(Recorder::lua(rec.sent[2]), std::string("changePageLabel(\"Page 6\", 6)"));
+}
+
 // Counts jansson allocations that have not been freed.
 static long liveJsonAllocs = 0;
 static void* countingMalloc(size_t n) { liveJsonAllocs++; return std::malloc(n); }

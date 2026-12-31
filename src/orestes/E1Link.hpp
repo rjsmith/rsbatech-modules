@@ -20,7 +20,7 @@ struct E1Link : ControllerLink {
 	std::array<int, MAX_CHANNELS> lastNPRNValues{};
 	/** Message buffer for sends from the engine thread */
 	midi::Message m;
-	/** Message buffer for beginModuleChange() and sendModuleList(), which are called from the UI thread */
+	/** Message buffer for beginModuleChange(), sendPageLabel() and sendModuleList(), which are called from the UI thread */
 	midi::Message uiMessage;
 
 	E1Link(midi::Output& valueOutput, midi::Output& ctrlOutput) : valueOutput(valueOutput), ctrlOutput(ctrlOutput) {
@@ -89,13 +89,18 @@ struct E1Link : ControllerLink {
 
         // Send page labels, if any defined, as separate lua command messages
         for (int i = 0; i < MAX_PAGES; i++) {
-            std::string pageLabel = pageLabels[i];
-            if (!pageLabel.empty()) {
-                auto raw = string::f("changePageLabel(%s, %d)", luaString(pageLabel, 100).c_str(), i + 1);
-                sendE1ExecuteLua(uiMessage, raw.c_str());
-            } 
+            if (!pageLabels[i].empty()) sendPageLabel(i, pageLabels[i]);
         }   
 
+   }
+
+   /**
+    * Renames one control page. "Page N" is the preset's own name for a page without a label.
+    */
+   void sendPageLabel(int page, const std::string& label) override {
+        std::string name = label.empty() ? string::f("Page %d", page + 1) : label;
+        auto raw = string::f("changePageLabel(%s, %d)", luaString(name, 100).c_str(), page + 1);
+        sendE1ExecuteLua(uiMessage, raw.c_str());
    }
 
  	/**

@@ -16,6 +16,8 @@ struct ControllerLink {
 	/** Tells the controller that a module change starts. Called from the UI thread. */
 	virtual void beginModuleChange(const std::string& key, const std::string& displayName, math::Vec pos,
 	                               int maxNprn, const std::array<std::string, MAX_PAGES>& pageLabels) = 0;
+	/** Sends one page's new name (page counts from 0); an empty name means the controller's default. Called from the UI thread. */
+	virtual void sendPageLabel(int page, const std::string& label) = 0;
 	/** Tells the controller that a module change, and the values sent for it, are complete. */
 	virtual void endModuleChange() = 0;
 	/** Called from the UI thread. */

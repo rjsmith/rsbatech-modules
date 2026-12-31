@@ -142,6 +142,26 @@ inline bool receive(TheModularMind::OscReceiver& r, OscMessage& m) {
 	return false;
 }
 
+TEST("Pylades protocol: a page name is sent by itself, with the page counted from 1") {
+	LinkFixture l;
+	auto r = listenToSender(l);
+	if (!r) {
+		std::printf("      (skipped: could not listen on a UDP port)\n");
+		return;
+	}
+	const std::string names[] = {"Filt\xC3\xA9r", ""};
+	for (const std::string& name : names) {
+		l.link.sendPageLabel(2, name);
+		OscMessage m;
+		CHECK(receive(*r, m));
+		CHECK_EQ(m.getAddress(), std::string("/page/label"));
+		CHECK_EQ(m.getNumArgs(), (size_t)2);
+		if (m.getNumArgs() != 2) return;
+		CHECK_EQ(m.getArgAsInt(0), 3);
+		CHECK_EQ(m.getArgAsString(1), name);
+	}
+}
+
 TEST("Pylades protocol: values, labels and a module change are sent with the same addresses and arguments") {
 	LinkFixture l;
 	auto r = listenToSender(l);
