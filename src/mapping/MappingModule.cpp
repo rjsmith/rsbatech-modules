@@ -88,6 +88,10 @@ bool MappingModule::onControllerValue(int nprn, int value) {
 	if (nprn < 0 || nprn > MAX_NPRN_ID) {
 		return false;
 	}
+	if (moduleChange != CHANGE_NONE || ignoreValuesTime > 0.f) {
+		ignoredNprns[nprn] = true;
+		return false;
+	}
 	// Learn: stepUi() does it on the UI thread, because it changes the slot's text (T3)
 	if (learningId >= 0 && valuesNprn[nprn] != value) {
 		learnNprnRequest = nprn;
@@ -177,6 +181,7 @@ void MappingModule::sendFeedback(int id) {
 
 void MappingModule::process(const ProcessArgs &args) {
 	ts++;
+	processModuleChange(args.sampleTime);
 
 	// Take the messages the controller sent
 	bool received = receiveMessages(args);
@@ -208,6 +213,28 @@ void MappingModule::process(const ProcessArgs &args) {
         processCommands();
     }
 
+}
+
+void MappingModule::processModuleChange(float sampleTime) {
+	if (forgetReceivedValues.exchange(false)) {
+		std::fill_n(valuesNprn, MAX_NPRN_ID + 1, -1);
+	}
+	if (moduleChange != CHANGE_NONE) {
+		ignoreValuesTime = IGNORE_AFTER_CHANGE;
+		return;
+	}
+	if (ignoreValuesTime <= 0.f) return;
+	ignoreValuesTime -= sampleTime;
+	if (ignoreValuesTime > 0.f) return;
+	for (int id = 0; id < mapLen; id++) {
+		// An unmapped slot's adapter belongs to the UI thread (T8)
+		if (paramHandles[id].moduleId < 0 || nprns[id].getNprn() < 0) continue;
+		if (ignoredNprns[nprns[id].getNprn()]) {
+			lastValueOut[id] = -1;
+			nprns[id].resetValue();
+		}
+	}
+	ignoredNprns.fill(false);
 }
 
 void MappingModule::processMappings(float sampleTime, bool stepParameterChange, bool midiReceived) {
@@ -824,12 +851,14 @@ void MappingModule::expMemApply(Module* m, math::Vec pos) {
     }
 	link->beginModuleChange(m->model->name, m->model->getFullName(), pos, maxNprnId, map->pageLabels);
 
+	// Before any slot is mapped, so that none takes a value the controller sent for the old mapping
+	moduleChange = CHANGE_MAPPING;
+	forgetReceivedValues = true;
 	clearMaps_WithLock();
 	link->forgetSentValues();
 
 	expMemModuleId = m->id;
 	int i = 0;
-	moduleChange = CHANGE_MAPPING;
 	for (const MemParam& it : map->paramMap) {
 		// Skip what the library can't map safely: more slots than MAX_CHANNELS (L2), and parameters
 		// this module doesn't have (L3, e.g. after a plugin update removed some)
@@ -876,12 +905,14 @@ void MappingModule::expMemApplyRackMapping() {
     	}
     }
 	link->beginModuleChange("RackMapping", "Rack Mapping", Vec(0, 0), maxNprnId, rackMapping.pageLabels);
+	// Before any slot is mapped, so that none takes a value the controller sent for the old mapping
+	moduleChange = CHANGE_MAPPING;
+	forgetReceivedValues = true;
 	clearMaps_WithLock();
 	link->forgetSentValues();
 	expMemModuleId = -1;
 
 	int i = 0;
-	moduleChange = CHANGE_MAPPING;
 	for (const MemParam& it : rackMapping.paramMap) {
 		// Write the slot's settings while it is unmapped, then map it (T8, T11)
 		unmapSlot(i);

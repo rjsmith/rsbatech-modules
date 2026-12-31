@@ -165,3 +165,63 @@ TEST("MappingModule: a module change's values are spread over steps, and the end
 	CHECK_EQ(link.calls.back(), std::string("endModuleChange"));
 	APP->engine->removeModule(&big);
 }
+
+namespace {
+// Maps the target's parameter `param` to `nprn` as its only library mapping, and applies it
+void applyOne(labels::InEngine<FakeModule>& x, int param, int nprn) {
+	std::string entry = rack::string::f(R"({"ps": "PluginT", "ms": "Target", "am": false, "pn": "PluginT", "mn": "Target",
+		"pm": [{"p": 0, "n": -1, "nm": 0, "l": "", "o": 0, "s": 0.0, "m": 0.0, "x": 1.0},
+		       {"p": %d, "n": %d, "nm": 0, "l": "", "o": 0, "s": 0.0, "m": 0.0, "x": 1.0}],
+		"pl": ["", "", "", "", "", ""]})", param, nprn);
+	json_t* entryJ = json_loads(entry.c_str(), 0, nullptr);
+	x.m->midiMapJSONToMidiMap(entryJ);
+	json_decref(entryJ);
+	x.m->expMemApply(x.target);
+}
+// Runs process() for `seconds`, stepping the mappings each time
+void run(FakeModule* m, float seconds) {
+	rack::engine::Module::ProcessArgs args;
+	args.sampleRate = 100.f;
+	args.sampleTime = 0.01f;
+	args.frame = 0;
+	for (int i = 0; i < (int)(seconds * 100.f + 0.5f); i++) m->process(args);
+}
+} // namespace
+
+// Regression test. The bug it caught: the last value the controller sent for the previous mapping was sent back
+// to it after the parameter's own value, so the control moved to the wrong place.
+TEST("MappingModule: a module change forgets the values the controller sent before it") {
+	labels::InEngine<FakeModule> x("Fake");
+	x.m->setProcessDivision(1);
+	// As left by a value the link didn't send back, because it was the controller's own
+	x.m->ts = 5;
+	x.m->receive(7, 93);
+	x.target->params[2].setValue(0.5f);
+	applyOne(x, 2, 7);
+	run(x.m, 0.1f);
+	CHECK_EQ(x.target->params[2].getValue(), 0.5f);
+	CHECK_EQ(x.m->fakeLink.count("sendValue 7 8191"), 1);
+	CHECK_EQ(x.m->fakeLink.count("sendValue 7 "), 1);
+	CHECK_EQ(x.m->fakeLink.count("endModuleChange"), 1);
+}
+
+// Regression test. The bug it caught: a control moved while the controller was resetting its controls to 0 sent a
+// value near 0, which was set on the new module.
+TEST("MappingModule: controller values are ignored until just after a module change") {
+	labels::InEngine<FakeModule> x("Fake");
+	x.m->setProcessDivision(1);
+	x.target->params[2].setValue(0.5f);
+	applyOne(x, 2, 7);
+	CHECK(!x.m->receive(7, 12)); // while it changes
+	run(x.m, 0.1f);
+	CHECK(!x.m->receive(7, 14)); // just after
+	CHECK_EQ(x.m->fakeLink.count("sendValue 7 8191"), 1);
+	run(x.m, 0.3f);
+	CHECK_EQ(x.target->params[2].getValue(), 0.5f);
+	// The control gets its value back, once
+	CHECK_EQ(x.m->fakeLink.count("sendValue 7 8191"), 2);
+	// After that, the controller works as usual
+	CHECK(x.m->receive(7, 16383));
+	run(x.m, 0.02f);
+	CHECK_EQ(x.target->params[2].getValue(), 1.f);
+}

@@ -70,6 +70,14 @@ struct MappingModule : Module {
     /** A module change in progress. Set on the UI thread; process() sends the values, then the end message */
     enum MODULE_CHANGE { CHANGE_NONE, CHANGE_MAPPING, CHANGE_MAPPED };
     std::atomic<int> moduleChange{CHANGE_NONE};
+    /** Set on the UI thread by a module change: process() forgets the values the controller sent for the old mapping */
+    std::atomic<bool> forgetReceivedValues{false};
+    /** The controller's values are ignored during a module change and for this many seconds after it: a control
+     *  moved while the controller resets its controls sends a value that has nothing to do with the new module */
+    static constexpr float IGNORE_AFTER_CHANGE = 0.25f;
+    float ignoreValuesTime = 0.f;
+    /** The NPRNs whose values were ignored: their controls get the parameter's value again */
+    std::array<bool, MAX_NPRN_ID + 1> ignoredNprns{};
     // Re-usable list of mapped modules
     std::vector< RackMappedModuleListItem > mappedModuleList;
     size_t INITIAL_MAPPED_MODULE_LIST_SIZE = 100;
@@ -223,6 +231,9 @@ struct MappingModule : Module {
 	void sendFeedback(int id);
 
 	void process(const ProcessArgs &args) override;
+
+	/** Forgets, or stops ignoring, the controller's values around a module change. Engine thread. */
+	void processModuleChange(float sampleTime);
 
 	void processMappings(float sampleTime, bool stepParameterChange, bool midiReceived);
 
