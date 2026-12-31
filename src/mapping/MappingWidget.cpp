@@ -119,7 +119,7 @@ struct MappingChoice : MapModuleChoice<MAX_CHANNELS, MappingModule> {
 				MappingModule* module;
 				int id;
 				void onSelectKey(const event::SelectKey& e) override {
-					if (e.action == GLFW_PRESS && e.key == GLFW_KEY_ENTER) {
+					if (e.action == GLFW_PRESS && (e.key == GLFW_KEY_ENTER || e.key == GLFW_KEY_KP_ENTER)) {
 						module->setSlotLabel(id, text);
 
 						ui::MenuOverlay* overlay = getAncestorOfType<ui::MenuOverlay>();
@@ -1090,15 +1090,18 @@ void MappingWidget::appendContextMenuMem(Menu* menu) {
 				MappingModule* module;
 				int id;
 
-				PageLabelMenuItem() {
-					rightText = RIGHT_ARROW;
+				// Set here, not once: the menu stays open after a new name is entered
+				void step() override {
+					const std::string& label = module->pageLabels[id];
+					rightText = label.empty() ? RIGHT_ARROW : label + "  " + RIGHT_ARROW;
+					MenuItem::step();
 				}
 
 				struct PageLabelField : ui::TextField {
 					MappingModule* module;
 					int id;
 					void onSelectKey(const event::SelectKey& e) override {
-						if (e.action == GLFW_PRESS && e.key == GLFW_KEY_ENTER) {
+						if (e.action == GLFW_PRESS && (e.key == GLFW_KEY_ENTER || e.key == GLFW_KEY_KP_ENTER)) {
 							module->setPageLabel(id, text);
 							ui::TextField::setText(module->pageLabels[id]);
 						}

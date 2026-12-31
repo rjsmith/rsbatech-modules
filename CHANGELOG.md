@@ -31,6 +31,7 @@
 - [FIX] A previous, next, select or apply request from the controller can no longer be lost when two arrive close together
 - [FIX] Renaming a mapped slot, learning a control, and applying a library mapping or the rack mapping no longer change a slot while Rack's audio engine reads it, which could crash Rack
 - [FIX] Slot and page label edits can be undone, and page labels are cut at 20 characters without splitting an accented or other non-ASCII character
+- [FIX] The numeric keypad's Enter key now saves a page name or slot label, as Return does, and "Set control page names" shows each page's current name
 - [FIX] "Manage library mappings" lists each plugin once, sorted by name, and in letter groups (0-9, A-C, ...) when the library has more than 20 plugins. It no longer leaks menu items each time it opens
 - [FIX] A slot's items in another module's parameter menu no longer read freed memory if the Orestes-One or Pylades module is deleted while the menu is open
 - [FIX] A patch saved with panel theme 2 shows the light panel instead of a blank one
