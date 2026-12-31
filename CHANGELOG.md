@@ -39,6 +39,7 @@
 - [FIX] Electra One preset v2.1.10: settings that were never saved start on instead of off, page 4 knob 9 follows Rack and is sent once, SAVE TO E1 no longer sends a MIDI CC to Rack, short SysEx messages are ignored, and the next-page hint shows when the next page has a single control
 - [FIX] Electra One preset v2.1.10: messages to Rack go only to the VCVRack device's port and interfaces (they went to every interface on port 1, including DIN and USB host), messages from other ports are ignored, and a module change ending on the Settings or Select Module page no longer raises a Lua error
 - [FIX] TouchOSC layout Pylades v2.1.10.tosc: faders use the 14-bit full scale (0-16383), matching Pylades
+- TouchOSC layout Pylades v2.1.10.tosc: shows a page name changed in Rack straight away. It was saved with TouchOSC 1.5.6 (file format 6), so older TouchOSC versions may not open it
 - [MAP] Mapped VostokInstruments v2.0.0
 - [MAP] Mapped TeknoLogical v2.0.2
 - [MAP] Mapped Venom Chaos Boxes v2.0.0
