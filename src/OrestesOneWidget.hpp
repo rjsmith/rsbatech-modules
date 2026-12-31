@@ -1,6 +1,6 @@
 #pragma once
 
-#include "OrestesOne.cpp"
+#include "OrestesOne.hpp"
 #include "RSBATechModulesWidget.hpp"
 #include "ui/ParamWidgetContextExtender.hpp"
 

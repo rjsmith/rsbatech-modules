@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Pylades.cpp"
+#include "Pylades.hpp"
 #include "RSBATechModulesWidget.hpp"
 #include "ui/ParamWidgetContextExtender.hpp"
 

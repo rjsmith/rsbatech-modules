@@ -1,19 +1,37 @@
 #pragma once
 #include "plugin.hpp"
+#include "mapping/MappingModule.hpp"
 
 namespace RSBATechModules {
+
+/**
+ * A slot's RackParam, found again by its module's id each time it is used. A menu item can outlive the module
+ * whose slot it shows (it can sit in another module's parameter menu): it then gets nullptr and does nothing
+ * (M5).
+ */
+struct SlotParam {
+	int64_t moduleId = -1;
+	int id = 0;
+	SlotParam() {}
+	SlotParam(MappingModule* module, int id) : moduleId(module->id), id(id) {}
+	RackParam* get() const {
+		MappingModule* m = dynamic_cast<MappingModule*>(APP->engine->getModule(moduleId));
+		return m ? &m->rackParam[id] : nullptr;
+	}
+};
 
 struct SlewSlider : ui::Slider {
 	struct SlewQuantity : Quantity {
 		const float SLEW_MIN = 0.f;
 		const float SLEW_MAX = 5.f;
-		RackParam* p;
+		SlotParam p;
 		void setValue(float value) override {
 			value = clamp(value, SLEW_MIN, SLEW_MAX);
-			p->setSlew(value);
+			if (RackParam* rp = p.get()) rp->setSlew(value);
 		}
 		float getValue() override {
-			return p->getSlew();
+			RackParam* rp = p.get();
+			return rp ? rp->getSlew() : 0.f;
 		}
 		float getDefaultValue() override {
 			return 0.f;
@@ -32,9 +50,9 @@ struct SlewSlider : ui::Slider {
 		}
 	}; // struct SlewQuantity
 
-	SlewSlider(RackParam* p) {
+	SlewSlider(MappingModule* module, int id) {
 		box.size.x = 220.0f;
-		quantity = construct<SlewQuantity>(&SlewQuantity::p, p);
+		quantity = construct<SlewQuantity>(&SlewQuantity::p, SlotParam(module, id));
 	}
 	~SlewSlider() {
 		delete quantity;
@@ -42,8 +60,10 @@ struct SlewSlider : ui::Slider {
 }; // struct SlewSlider
 
 struct ScalingInputLabel : MenuLabelEx {
-	RackParam* p;
+	SlotParam p;
 	void step() override {
+		RackParam* p = this->p.get();
+		if (!p) return;
 		float min = std::min(p->getMin(), p->getMax());
 		float max = std::max(p->getMin(), p->getMax());
 
@@ -59,8 +79,10 @@ struct ScalingInputLabel : MenuLabelEx {
 }; // struct ScalingInputLabel
 
 struct ScalingOutputLabel : MenuLabelEx {
-	RackParam* p;
+	SlotParam p;
 	void step() override {
+		RackParam* p = this->p.get();
+		if (!p) return;
 		float min = p->getMin();
 		float max = p->getMax();
 
@@ -75,13 +97,14 @@ struct ScalingOutputLabel : MenuLabelEx {
 
 struct MinSlider : SubMenuSlider {
 	struct MinQuantity : Quantity {
-		RackParam* p;
+		SlotParam p;
 		void setValue(float value) override {
 			value = clamp(value, -1.f, 2.f);
-			p->setMin(value);
+			if (RackParam* rp = p.get()) rp->setMin(value);
 		}
 		float getValue() override {
-			return p->getMin();
+			RackParam* rp = p.get();
+			return rp ? rp->getMin() : 0.f;
 		}
 		float getDefaultValue() override {
 			return 0.f;
@@ -109,9 +132,9 @@ struct MinSlider : SubMenuSlider {
 		}
 	}; // struct MinQuantity
 
-	MinSlider(RackParam* p) {
+	MinSlider(MappingModule* module, int id) {
 		box.size.x = 220.0f;
-		quantity = construct<MinQuantity>(&MinQuantity::p, p);
+		quantity = construct<MinQuantity>(&MinQuantity::p, SlotParam(module, id));
 	}
 	~MinSlider() {
 		delete quantity;
@@ -120,13 +143,14 @@ struct MinSlider : SubMenuSlider {
 
 struct MaxSlider : SubMenuSlider {
 	struct MaxQuantity : Quantity {
-		RackParam* p;
+		SlotParam p;
 		void setValue(float value) override {
 			value = clamp(value, -1.f, 2.f);
-			p->setMax(value);
+			if (RackParam* rp = p.get()) rp->setMax(value);
 		}
 		float getValue() override {
-			return p->getMax();
+			RackParam* rp = p.get();
+			return rp ? rp->getMax() : 1.f;
 		}
 		float getDefaultValue() override {
 			return 1.f;
@@ -154,9 +178,9 @@ struct MaxSlider : SubMenuSlider {
 		}
 	}; // struct MaxQuantity
 
-	MaxSlider(RackParam* p) {
+	MaxSlider(MappingModule* module, int id) {
 		box.size.x = 220.0f;
-		quantity = construct<MaxQuantity>(&MaxQuantity::p, p);
+		quantity = construct<MaxQuantity>(&MaxQuantity::p, SlotParam(module, id));
 	}
 	~MaxSlider() {
 		delete quantity;

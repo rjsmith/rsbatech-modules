@@ -34,10 +34,6 @@
 *.dylib
 *.dll
 
-# Fortran module files
-*.mod
-*.smod
-
 # Compiled Static libraries
 *.lai
 *.la
@@ -49,3 +45,9 @@
 *.out
 *.app
 res/dark/OrestesOneText.svg
+
+# VSCode
+*.code-workspace
+/tests/build
+__pycache__/
+/.vscode/

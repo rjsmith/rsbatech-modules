@@ -44,6 +44,7 @@
 #endif
 
 #include <algorithm>
+#include <atomic>
 #include <cassert>
 #include <cstring> // for memset
 #include <stdexcept>
@@ -334,7 +335,7 @@ class SocketReceiveMultiplexer::Implementation{
 	std::vector< std::pair< PacketListener*, UdpSocket* > > socketListeners_;
 	std::vector< AttachedTimerListener > timerListeners_;
 
-	volatile bool break_;
+	std::atomic<bool> break_; // RSBATechModules: was volatile bool; AsynchronousBreak() sets it from another thread
 	HANDLE breakEvent_;
 
 	double GetCurrentTimeMs() const

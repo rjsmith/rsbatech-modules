@@ -22,7 +22,7 @@ endif
 SOURCES += $(wildcard src/osc/oscpack/ip/*.cpp) $(wildcard src/osc/oscpack/osc/*.cpp)
 
 # Add .cpp files to the build
-SOURCES += $(wildcard src/*.cpp)
+SOURCES += $(wildcard src/*.cpp) $(wildcard src/mapping/*.cpp)
 
 # Add files to the ZIP package when running `make dist`
 # The compiled plugin and "plugin.json" are automatically added.
@@ -32,3 +32,8 @@ DISTRIBUTABLES += $(wildcard presets)
 
 # Include the Rack plugin Makefile framework
 include $(RACK_DIR)/plugin.mk
+
+# Build and run the unit tests in tests/ (not part of the plugin build)
+.PHONY: test
+test:
+	$(MAKE) -C tests RACK_DIR=$(abspath $(RACK_DIR))

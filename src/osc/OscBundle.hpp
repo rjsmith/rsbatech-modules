@@ -17,8 +17,8 @@ class OscBundle {
 
 	OscBundle &copy(const OscBundle &oscBundle) {
 		if (this == &oscBundle) return *this;
-		std::copy(oscBundle.bundles.begin(), oscBundle.bundles.end(), std::back_inserter(bundles));
-		std::copy(oscBundle.messages.begin(), oscBundle.messages.end(), std::back_inserter(messages));
+		bundles = oscBundle.bundles;
+		messages = oscBundle.messages;
 		return *this;
 	}
 
@@ -28,8 +28,8 @@ class OscBundle {
 	}
 
    void reserve(int numBundles, int numMessages) {
-   	messages.reserve(numBundles);
-   	bundles.reserve(numMessages);
+   	messages.reserve(numMessages);
+   	bundles.reserve(numBundles);
    }
    
 	void addBundle(const OscBundle &bundle) { bundles.push_back(bundle); }

@@ -13,16 +13,16 @@ void OrestesSettings::saveToJson() {
 	json_object_set_new(settingsJ, "panelThemeDefault", json_integer(panelThemeDefault));
 
 	json_object_set(settingsJ, "mbModels", mbModelsJ);
-	json_object_set(settingsJ, "mbV1zoom", json_real(mbV1zoom));
-	json_object_set(settingsJ, "mbV1sort", json_integer(mbV1sort));
-	json_object_set(settingsJ, "mbV1hideBrands", json_boolean(mbV1hideBrands));
-	json_object_set(settingsJ, "mbV1searchDescriptions", json_boolean(mbV1searchDescriptions));
+	json_object_set_new(settingsJ, "mbV1zoom", json_real(mbV1zoom));
+	json_object_set_new(settingsJ, "mbV1sort", json_integer(mbV1sort));
+	json_object_set_new(settingsJ, "mbV1hideBrands", json_boolean(mbV1hideBrands));
+	json_object_set_new(settingsJ, "mbV1searchDescriptions", json_boolean(mbV1searchDescriptions));
 
-	json_object_set(settingsJ, "overlayTextColor", json_string(rack::color::toHexString(overlayTextColor).c_str()));
-	json_object_set(settingsJ, "overlayHpos", json_integer(overlayHpos));
-	json_object_set(settingsJ, "overlayVpos", json_integer(overlayVpos));
-	json_object_set(settingsJ, "overlayOpacity", json_real(overlayOpacity));
-	json_object_set(settingsJ, "overlayScale", json_real(overlayScale));
+	json_object_set_new(settingsJ, "overlayTextColor", json_string(rack::color::toHexString(overlayTextColor).c_str()));
+	json_object_set_new(settingsJ, "overlayHpos", json_integer(overlayHpos));
+	json_object_set_new(settingsJ, "overlayVpos", json_integer(overlayVpos));
+	json_object_set_new(settingsJ, "overlayOpacity", json_real(overlayOpacity));
+	json_object_set_new(settingsJ, "overlayScale", json_real(overlayScale));
 
 	std::string settingsFilename = rack::asset::user("Orestes.json");
 	FILE* file = fopen(settingsFilename.c_str(), "w");
@@ -54,7 +54,10 @@ void OrestesSettings::readFromJson() {
 	if (panelThemeDefaultJ) panelThemeDefault = json_integer_value(panelThemeDefaultJ);
 
 	json_t* fmJ = json_object_get(settingsJ, "mbModels");
-	if (fmJ) mbModelsJ = json_copy(fmJ);
+	if (fmJ) {
+		json_decref(mbModelsJ);
+		mbModelsJ = json_copy(fmJ);
+	}
 	json_t* mbV1zoomJ = json_object_get(settingsJ, "mbV1zoom");
 	if (mbV1zoomJ) mbV1zoom = json_real_value(mbV1zoomJ);
 	json_t* mbV1sortJ = json_object_get(settingsJ, "mbV1sort");

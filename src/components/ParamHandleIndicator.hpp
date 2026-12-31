@@ -1,6 +1,7 @@
 #pragma once
 #include "plugin.hpp"
 #include "../ui/ViewportHelper.hpp"
+#include <atomic>
 
 /*
 This file was copied from https://github.com/stoermelder/vcvrack-packone
@@ -11,7 +12,8 @@ namespace RSBATechModules {
 struct ParamHandleIndicator : ParamHandle {
 	NVGcolor color;
 		
-	int indicateCount = 0;
+	/** Set by indicate() on the UI thread, counted down by process() on the engine thread */
+	std::atomic<int> indicateCount{0};
 	float sampletime;
 
 	void process(float sampleTime, bool force = false) {
