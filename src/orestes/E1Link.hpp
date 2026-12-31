@@ -18,6 +18,11 @@ struct E1Link : ControllerLink {
 	midi::Output& valueOutput;
 	midi::Output& ctrlOutput;
 	std::array<int, MAX_CHANNELS> lastNPRNValues{};
+	/** The most values sendValue() can take in one step and still have them sent as packed NRPNs. The E1 keeps
+	 *  about 15 SysEx messages for the preset's script while it is busy, and drops the rest. */
+	static const size_t MAX_PACKED_VALUES = 8;
+	/** NRPN and value of each value sendValue() took, for flushValues() to send. Engine thread only. */
+	std::vector<std::pair<int, int>> pendingValues;
 	/** Message buffer for sends from the engine thread */
 	midi::Message m;
 	/** Message buffer for beginModuleChange(), sendPageLabel() and sendModuleList(), which are called from the UI thread */
@@ -27,6 +32,7 @@ struct E1Link : ControllerLink {
 		forgetSentValues();
 		m.bytes.reserve(512);
 		uiMessage.bytes.reserve(512);
+		pendingValues.reserve(MAX_CHANNELS);
 	}
 
 	void forgetSentValues() override {
@@ -150,6 +156,35 @@ struct E1Link : ControllerLink {
 
     } 
 
+    bool sendValue(int nprn, int value, int valueNprnIn, bool force) override {
+		if ((value == lastNPRNValues[nprn] || value == valueNprnIn) && !force)
+			return false;
+		lastNPRNValues[nprn] = value;
+		pendingValues.push_back({nprn, value});
+		return true;
+    }
+
+    /**
+     * Sends the values sendValue() took: a few as packed NRPNs, which are quick for the E1. Many at once, or
+     * any during a module change, as one Lua command. The E1 runs that after the commands before it, such as
+     * changeE1Module(), and doesn't drop it while its script is busy.
+     */
+    void flushValues(bool moduleChanging) override {
+		if (pendingValues.empty()) return;
+		if (moduleChanging || pendingValues.size() > MAX_PACKED_VALUES) {
+			std::string lua = "for p,v in pairs({";
+			for (const std::pair<int, int>& it : pendingValues)
+				lua += string::f("[%d]=%d,", it.first, it.second);
+			lua += "}) do parameterMap.set(1,PT_VIRTUAL,p,v) end";
+			sendE1ExecuteLua(m, lua.c_str());
+		}
+		else {
+			for (const std::pair<int, int>& it : pendingValues)
+				sendPackedValue(it.first, it.second);
+		}
+		pendingValues.clear();
+    }
+
     /**
      * Packs a 14 bit NPRN parameter update to E1 encoded in a single 9-byte output Sysex message
      * 
@@ -164,11 +199,7 @@ struct E1Link : ControllerLink {
      * [8]         Value LSB (0-127)
      * [9]       0xF7 SysEx end byte
      */
-    bool sendValue(int nprn, int value, int valueNprnIn, bool force) override {
-		if ((value == lastNPRNValues[nprn] || value == valueNprnIn) && !force)
-			return false;
-		lastNPRNValues[nprn] = value;
-
+    void sendPackedValue(int nprn, int value) {
   		m.bytes.clear();
         // SysEx header byte
         m.bytes.push_back(0xF0);
@@ -192,7 +223,6 @@ struct E1Link : ControllerLink {
 
  		// DEBUG("Sending bytes %s", hexStr(m.bytes.data(), m.getSize()).data());
         valueOutput.sendMessage(m);
-        return true;
     }
     
 

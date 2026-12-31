@@ -18,6 +18,9 @@ struct FakeLink : RSBATechModules::ControllerLink {
 		calls.push_back("sendValue " + std::to_string(nprn) + " " + std::to_string(value));
 		return true;
 	}
+	void flushValues(bool moduleChanging) override {
+		if (moduleChanging) calls.push_back("flushValues");
+	}
 	void sendControlUpdate(int nprn, const std::string& name, const std::string& displayValue) override {
 		calls.push_back("sendControlUpdate " + std::to_string(nprn) + " " + name);
 	}

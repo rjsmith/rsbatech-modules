@@ -215,7 +215,7 @@ section as a test, so the P8 dropout can't come back.
   extra separator in the library menu.
 - T11: fixed for the label. Label edits, learning, and applying a library entry or the rack mapping write a
   slot's fields while it is unmapped. The stress tests now apply library entries and edit labels: before the
-  fix ThreadSanitizer reported 20 races there, and one more on `sendEndMessage`, now atomic. The numeric menu
+  fix ThreadSanitizer reported 20 races there, and one more on `sendEndMessage` (`moduleChange` since the slider fix), now atomic. The numeric menu
   settings are left as documented in phase 1.
 - U4: slot and page label edits are one undo step each, and page labels are cut at 20 characters, not bytes.
 - L7: `libraryMenuGroups()` (`MappingLibrary`) gives one item per plugin slug, sorted ignoring case, in

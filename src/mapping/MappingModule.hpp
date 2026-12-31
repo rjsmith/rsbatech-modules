@@ -67,7 +67,9 @@ struct MappingModule : Module {
     }
     math::Vec selectedModulePos() const { return math::Vec(selectedModuleX, selectedModuleY); }
 
-    std::atomic<int> sendEndMessage{0}; // set on the UI thread by a module change, counted down by process()
+    /** A module change in progress. Set on the UI thread; process() sends the values, then the end message */
+    enum MODULE_CHANGE { CHANGE_NONE, CHANGE_MAPPING, CHANGE_MAPPED };
+    std::atomic<int> moduleChange{CHANGE_NONE};
     // Re-usable list of mapped modules
     std::vector< RackMappedModuleListItem > mappedModuleList;
     size_t INITIAL_MAPPED_MODULE_LIST_SIZE = 100;

@@ -132,3 +132,36 @@ TEST("MappingModule: applying a mapping sends its page names only with the modul
 	CHECK_EQ(link.count("beginModuleChange"), 2);
 	CHECK_EQ(link.count("sendPageLabel"), 0);
 }
+
+// Regression test. The bug it caught: the count of values sent in a step was reset after each one, so
+// MAX_FEEDBACK_PER_STEP had no effect.
+TEST("MappingModule: a module change's values are spread over steps, and the end is sent after the last") {
+	labels::InEngine<FakeModule> x("Fake");
+	test::FakeLink& link = x.m->fakeLink;
+	library::SizedModule big(70);
+	big.model = &x.model;
+	big.id = 9203;
+	APP->engine->addModule(&big);
+	std::string pm;
+	for (int i = 0; i < 70; i++) {
+		if (i) pm += ",";
+		pm += rack::string::f("{\"p\": %d, \"n\": %d, \"nm\": 0, \"l\": \"\", \"o\": 0, \"s\": 0.0, \"m\": 0.0, \"x\": 1.0}", i, i);
+	}
+	std::string entry = R"({"ps": "PluginT", "ms": "Target", "am": false, "pn": "PluginT", "mn": "Target", "pm": [)" + pm +
+	                    R"(], "pl": ["", "", "", "", "", ""]})";
+	json_t* entryJ = json_loads(entry.c_str(), 0, nullptr);
+	x.m->midiMapJSONToMidiMap(entryJ);
+	json_decref(entryJ);
+	x.m->expMemApply(&big);
+	const int sent[] = {32, 64, 71}; // parameter 0 is sent twice
+	for (int step = 0; step < 3; step++) {
+		CHECK_EQ(link.count("endModuleChange"), 0);
+		x.m->processMappings(0.f, true, false);
+		CHECK_EQ(link.count("sendValue"), sent[step]);
+		CHECK_EQ(link.count("flushValues"), step + 1);
+		// A value that changes again during the change is sent again, and doesn't upset the end message
+		if (step == 0) big.params[0].setValue(0.5f);
+	}
+	CHECK_EQ(link.calls.back(), std::string("endModuleChange"));
+	APP->engine->removeModule(&big);
+}

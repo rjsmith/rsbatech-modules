@@ -233,15 +233,45 @@ TEST("Orestes-One protocol: a parameter value is sent as packed NRPN SysEx") {
 	E1Link out(port, port);
 	Recorder rec(port);
 	out.sendValue(299, 16383, -1, false);
+	out.flushValues(false);
 	CHECK_EQ(rec.sent.size(), 1u);
 	if (rec.sent.size() == 1)
 		CHECK(rec.sent[0] == std::vector<uint8_t>({0xF0, 0x00, 0x7F, 0x7F, 0x00, 0x02, 0x2B, 0x7F, 0x7F, 0xF7}));
 	// Unchanged, or equal to what the E1 last sent: not sent again unless forced
 	out.sendValue(299, 16383, -1, false);
 	out.sendValue(299, 5, 5, false);
+	out.flushValues(false);
 	CHECK_EQ(rec.sent.size(), 1u);
 	out.sendValue(299, 16383, -1, true);
+	out.flushValues(false);
 	CHECK_EQ(rec.sent.size(), 2u);
+}
+
+// Regression test. The bug it caught: the E1 keeps about 15 SysEx messages for the preset's script while
+// changeE1Module() runs, and drops the rest, so a module's later sliders stayed at 0.
+TEST("Orestes-One protocol: a module change's values, or many at once, are one Lua command") {
+	rack::midi::Output values, ctrl;
+	E1Link out(values, ctrl);
+	Recorder recValues(values), recCtrl(ctrl);
+	out.sendValue(7, 8191, -1, true);
+	out.sendValue(299, 0, -1, true);
+	out.flushValues(true);
+	out.flushValues(true); // nothing left to send
+	CHECK_EQ(recValues.sent.size(), 0u);
+	CHECK_EQ(recCtrl.sent.size(), 1u);
+	if (recCtrl.sent.size() != 1) return;
+	CHECK(sevenBitBody(recCtrl.sent[0]));
+	CHECK_EQ(Recorder::lua(recCtrl.sent[0]),
+	         std::string("for p,v in pairs({[7]=8191,[299]=0,}) do parameterMap.set(1,PT_VIRTUAL,p,v) end"));
+
+	for (int i = 0; i < 8; i++) out.sendValue(i, 1, -1, true);
+	out.flushValues(false);
+	CHECK_EQ(recValues.sent.size(), 8u);
+	CHECK_EQ(recCtrl.sent.size(), 1u);
+	for (int i = 0; i < 9; i++) out.sendValue(i, 2, -1, true);
+	out.flushValues(false);
+	CHECK_EQ(recValues.sent.size(), 8u);
+	CHECK_EQ(recCtrl.sent.size(), 2u);
 }
 
 TEST("Orestes-One protocol: the version reply is a Lua o1Version() call") {

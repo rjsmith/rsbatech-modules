@@ -214,6 +214,9 @@ void MappingModule::processMappings(float sampleTime, bool stepParameterChange, 
 	float st = sampleTime * float(processDivision);
 	// Feedback sent in this step, at most MAX_FEEDBACK_PER_STEP
 	int feedbackSent = 0;
+	int change = moduleChange;
+	// A slot still has to send its first value of the module change
+	bool valuesLeft = false;
 
 	for (int id = 0; id < mapLen; id++) {
 		// Get Module. Check it first: the UI thread resets a slot while it is unmapped (T8)
@@ -345,15 +348,13 @@ void MappingModule::processMappings(float sampleTime, bool stepParameterChange, 
 						// Send manually altered parameter change out to MIDI
 					    nprns[id].setValue(v, lastValueIn[id] < 0);
 						lastValueOut[id] = v;
-						feedbackSent = true;
-
 						// DEBUG("Sending MIDI feedback for %d, value %d", id, v);
 						sendFeedback(id);
                     	cmdResetParameter = false;
-                   		 // If we are broadcasting parameter updates when switching modules,
-                   		 // record that we have now sent this parameter
-                    	if (sendEndMessage > 0) sendEndMessage--;
                     }
+					else if (lastValueOut[id] == -1) {
+						valuesLeft = true;
+					}
 				}
 			} break;
 
@@ -371,13 +372,16 @@ void MappingModule::processMappings(float sampleTime, bool stepParameterChange, 
 		}
 	}
 
+	link->flushValues(change != CHANGE_NONE);
+
 	// Send end of mapping message, when switching between saved module mappings
 	// NB: Module parameters may get processed in multiple process() calls, so we need to wait until all the module parameters
 	// have been send to E1 before sending the final endChangeE1Module command to the E1.
-    if (sendEndMessage == 1) {
+    if (change == CHANGE_MAPPED && stepParameterChange && !valuesLeft) {
       // Send end module mapping message to E1
       endChangeE1Module();
-      sendEndMessage = 0;
+      // Unless the UI thread has started another change since
+      moduleChange.compare_exchange_strong(change, CHANGE_NONE);
     }
 }
 
@@ -825,7 +829,7 @@ void MappingModule::expMemApply(Module* m, math::Vec pos) {
 
 	expMemModuleId = m->id;
 	int i = 0;
-	sendEndMessage = 1;
+	moduleChange = CHANGE_MAPPING;
 	for (const MemParam& it : map->paramMap) {
 		// Skip what the library can't map safely: more slots than MAX_CHANNELS (L2), and parameters
 		// this module doesn't have (L3, e.g. after a plugin update removed some)
@@ -846,10 +850,6 @@ void MappingModule::expMemApply(Module* m, math::Vec pos) {
 		lastValueOut[i] = -1;
 		mapSlot(i, m->id, it.paramId);
 
-		// If this parameter is mapped to a MIDI controller, increment the sendEndMessage counter so
-		// the process() code can figure out when it has sent all mapped parameters for the module to the E1
-	    if (nprns[i].getNprn() >= 0) sendEndMessage++;
-
 		i++;
 	}
     for (int i = 0; i < MAX_PAGES; i++) {
@@ -860,6 +860,7 @@ void MappingModule::expMemApply(Module* m, math::Vec pos) {
     sentPageLabelsValid = true;
 
 	updateMapLen();
+	moduleChange = CHANGE_MAPPED;
 
 }
 
@@ -880,7 +881,7 @@ void MappingModule::expMemApplyRackMapping() {
 	expMemModuleId = -1;
 
 	int i = 0;
-	sendEndMessage = 1;
+	moduleChange = CHANGE_MAPPING;
 	for (const MemParam& it : rackMapping.paramMap) {
 		// Write the slot's settings while it is unmapped, then map it (T8, T11)
 		unmapSlot(i);
@@ -897,10 +898,6 @@ void MappingModule::expMemApplyRackMapping() {
 		lastValueOut[i] = -1;
 		mapSlot(i, it.moduleId, it.paramId);
 
-		// If this parameter is mapped to a MIDI controller, increment the sendEndMessage counter so
-		// the process() code can figure out when it has sent all mapped parameters for the module to the E1
-	    if (nprns[i].getNprn() >= 0) sendEndMessage++;
-
 		i++;
 	}
     for (int i = 0; i < MAX_PAGES; i++) {
@@ -911,6 +908,7 @@ void MappingModule::expMemApplyRackMapping() {
     sentPageLabelsValid = true;
 
 	updateMapLen();
+	moduleChange = CHANGE_MAPPED;
 
 }
 

@@ -11,6 +11,9 @@ struct ControllerLink {
 	virtual ~ControllerLink() {}
 	/** Sends a value to an NRPN control. False if not sent: unchanged, the controller's own value, or the link is off. */
 	virtual bool sendValue(int nprn, int value, int lastReceived, bool force) = 0;
+	/** Ends the values of one processing step. A link that holds values back sends them here; moduleChanging is
+	 *  true while a module change is being sent. */
+	virtual void flushValues(bool moduleChanging) {}
 	/** Sends a control's label and display value. */
 	virtual void sendControlUpdate(int nprn, const std::string& name, const std::string& displayValue) = 0;
 	/** Tells the controller that a module change starts. Called from the UI thread. */

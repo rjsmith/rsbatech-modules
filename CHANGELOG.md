@@ -24,6 +24,7 @@
 - [FIX] Orestes-One now forgets the Electra One's last value for a control once it sends that control a new value, as Pylades does
 - [FIX] Pylades: turning sending or receiving off and on, or removing the module, while TouchOSC is in use can no longer crash Rack or stop Pylades receiving
 - [FIX] Pylades sends to TouchOSC from its own thread, so sending no longer takes time from Rack's audio engine, and looking up the host name no longer freezes Rack. The send light now shows only when Pylades can send
+- [FIX] Orestes-One: after selecting a module with more than about 15 mapped parameters, some Electra One sliders stayed at 0 while showing the right value text, and jumped when touched
 - [FIX] Resending every mapped parameter to the controller is spread over several steps, to avoid audio dropouts
 - [FIX] Pylades' host field takes host names up to 253 characters (it was 15), and scrolls to keep the cursor in view
 - [FIX] Orestes-One ignores an incomplete NRPN sequence sent as MIDI CCs, and MIDI system messages other than SysEx
